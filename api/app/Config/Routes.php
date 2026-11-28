@@ -5,8 +5,18 @@ use CodeIgniter\Router\RouteCollection;
 /** @var RouteCollection $routes */
 $routes->get('/', 'Home::index');
 
-$routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], function ($routes) {
-    $routes->post('auth/login', 'Auth::login');
+$routes->set404Override(static function () {
+    service('response')->setStatusCode(404)->setContentType('application/json');
+    echo json_encode([
+        'status'  => 'error',
+        'message' => 'Endpoint tidak ditemukan',
+        'data'    => null,
+    ]);
+});
+
+$routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1', 'filter' => 'throttle:300,api'], function ($routes) {
+    $routes->options('(:any)', static function () {});
+    $routes->post('auth/login', 'Auth::login', ['filter' => 'throttle:10,login']);
 
     $routes->group('', ['filter' => 'auth'], function ($routes) {
         $routes->get('me', 'Auth::me');
