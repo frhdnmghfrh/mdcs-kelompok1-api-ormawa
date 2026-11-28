@@ -1,0 +1,41 @@
+<?php
+
+use CodeIgniter\Router\RouteCollection;
+
+/** @var RouteCollection $routes */
+$routes->get('/', 'Home::index');
+
+$routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1'], function ($routes) {
+    $routes->post('auth/login', 'Auth::login');
+
+    $routes->group('', ['filter' => 'auth'], function ($routes) {
+        $routes->get('me', 'Auth::me');
+
+        // Data pendukung
+        $routes->get('kategori', 'Master::kategori');
+        $routes->get('jabatan', 'Master::jabatan');
+
+        // UKM
+        $routes->get('ukm', 'Ukm::index');
+        $routes->get('ukm/(:num)', 'Ukm::show/$1');
+        $routes->post('ukm', 'Ukm::create', ['filter' => 'role:admin']);
+        $routes->put('ukm/(:num)', 'Ukm::update/$1', ['filter' => 'role:admin,pengurus']);
+        $routes->delete('ukm/(:num)', 'Ukm::delete/$1', ['filter' => 'role:admin']);
+
+        // Divisi
+        $routes->get('ukm/(:num)/divisi', 'Divisi::index/$1');
+        $routes->post('ukm/(:num)/divisi', 'Divisi::create/$1', ['filter' => 'role:admin,pengurus']);
+        $routes->delete('divisi/(:num)', 'Divisi::delete/$1', ['filter' => 'role:admin,pengurus']);
+
+        // Kegiatan
+        $routes->get('ukm/(:num)/kegiatan', 'Kegiatan::index/$1');
+        $routes->post('ukm/(:num)/kegiatan', 'Kegiatan::create/$1', ['filter' => 'role:admin,pengurus']);
+        $routes->put('kegiatan/(:num)', 'Kegiatan::update/$1', ['filter' => 'role:admin,pengurus']);
+        $routes->delete('kegiatan/(:num)', 'Kegiatan::delete/$1', ['filter' => 'role:admin,pengurus']);
+
+        // Anggota
+        $routes->get('ukm/(:num)/anggota', 'Anggota::index/$1');
+        $routes->put('anggota/(:num)', 'Anggota::update/$1', ['filter' => 'role:admin,pengurus']);
+        $routes->delete('anggota/(:num)', 'Anggota::leave/$1');
+    });
+});
