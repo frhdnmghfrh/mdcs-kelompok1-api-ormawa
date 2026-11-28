@@ -1,0 +1,700 @@
+openapi: 3.0.3
+info:
+  title: Web API Ormawa TRPL Polmed
+  version: 1.0.0
+  description: |
+    Web API data organisasi mahasiswa (UKM dan LPM). Dipakai oleh App Web (admin dan pengurus) dan App Mobile (mahasiswa).
+
+    **Cara mencoba:** jalankan `POST /auth/login`, salin nilai `data.token`, klik tombol **Authorize**, lalu tempel token (tanpa kata Bearer).
+
+    **Format response:** `{status, message, data}`. Daftar data memuat tambahan `meta` (pagination).
+
+    **Versioning data:** setiap `PUT` pada UKM, kegiatan, dan anggota wajib mengirim `version` terakhir yang dibaca. Jika data sudah diubah pihak lain, API membalas **409** beserta `errors.version_sekarang` (khusus UKM dan kegiatan).
+servers:
+  - url: /api/v1
+    description: Server saat ini
+tags:
+  - name: Autentikasi
+  - name: Data pendukung
+  - name: UKM
+  - name: Divisi
+  - name: Kegiatan
+  - name: Anggota
+security:
+  - bearerAuth: []
+paths:
+  /auth/login:
+    post:
+      tags: [Autentikasi]
+      summary: Login dan ambil token JWT
+      description: "Dipakai bersama oleh App Web dan App Mobile. Dibatasi sekitar 10 percobaan per menit per IP."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                  example: nama_pengguna
+                password:
+                  type: string
+                  format: password
+                  example: isi-password
+      responses:
+        "200":
+          description: Login berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+              example:
+                status: success
+                message: Login berhasil
+                data:
+                  token: eyJ0eXAiOiJKV1QiLCJhbGciOi...
+                  token_type: Bearer
+                  expires_in: 3600
+                  role: admin
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+
+  /me:
+    get:
+      tags: [Autentikasi]
+      summary: Data pengguna yang sedang login
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+
+  /kategori:
+    get:
+      tags: [Data pendukung]
+      summary: Daftar kategori UKM
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+
+  /jabatan:
+    get:
+      tags: [Data pendukung]
+      summary: Daftar jabatan
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+
+  /ukm:
+    get:
+      tags: [UKM]
+      summary: Daftar UKM dan LPM (ringkasan, dengan pagination dan filter)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: q
+          in: query
+          description: Cari berdasarkan nama UKM
+          schema:
+            type: string
+        - name: jenis
+          in: query
+          schema:
+            type: string
+            enum: [UKM, LPM]
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [aktif, nonaktif]
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListSuccess'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [UKM]
+      summary: Tambah UKM (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UkmInput'
+      responses:
+        "201":
+          description: UKM dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+
+  /ukm/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [UKM]
+      summary: Detail UKM
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+    put:
+      tags: [UKM]
+      summary: Ubah UKM (admin semua field, pengurus hanya deskripsi UKM miliknya)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UkmUpdate'
+      responses:
+        "200":
+          description: UKM diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+    delete:
+      tags: [UKM]
+      summary: Hapus UKM (admin). Ditolak 409 jika masih punya anggota atau divisi
+      responses:
+        "200":
+          description: UKM dihapus
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+
+  /ukm/{id}/divisi:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Divisi]
+      summary: Daftar divisi pada satu UKM
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Divisi]
+      summary: Tambah divisi (admin atau pengurus UKM tersebut)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nama_divisi]
+              properties:
+                nama_divisi:
+                  type: string
+                  example: Humas
+      responses:
+        "201":
+          description: Divisi dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+
+  /divisi/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    delete:
+      tags: [Divisi]
+      summary: Hapus divisi. Ditolak 409 jika masih dipakai anggota
+      responses:
+        "200":
+          description: Divisi dihapus
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+
+  /ukm/{id}/kegiatan:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Kegiatan]
+      summary: Daftar kegiatan pada satu UKM
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: q
+          in: query
+          description: Cari berdasarkan nama kegiatan
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListSuccess'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Kegiatan]
+      summary: Tambah kegiatan (admin atau pengurus UKM tersebut)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KegiatanInput'
+      responses:
+        "201":
+          description: Kegiatan dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+
+  /kegiatan/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [Kegiatan]
+      summary: Ubah kegiatan (wajib mengirim version)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KegiatanUpdate'
+      responses:
+        "200":
+          description: Kegiatan diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+    delete:
+      tags: [Kegiatan]
+      summary: Hapus kegiatan
+      responses:
+        "200":
+          description: Kegiatan dihapus
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+
+  /ukm/{id}/anggota:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    get:
+      tags: [Anggota]
+      summary: Daftar anggota pada satu UKM
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [aktif, nonaktif, keluar]
+        - name: divisi
+          in: query
+          description: Filter berdasarkan id_divisi
+          schema:
+            type: integer
+        - name: q
+          in: query
+          description: Cari berdasarkan nama anggota
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListSuccess'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
+
+  /anggota/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+    put:
+      tags: [Anggota]
+      summary: Ubah divisi, jabatan, atau status anggota (admin atau pengurus UKM tersebut)
+      description: "Memakai stored procedure sp_update_keanggotaan dengan optimistic locking. Id pada path adalah id_keanggotaan."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnggotaUpdate'
+      responses:
+        "200":
+          description: Keanggotaan diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+    delete:
+      tags: [Anggota]
+      summary: Keluar dari UKM (riwayat tetap tersimpan, status menjadi keluar)
+      description: "Memakai stored procedure sp_keluar_ukm. Id pada path adalah id_keanggotaan. Mahasiswa hanya boleh keluar dari keanggotaannya sendiri."
+      parameters:
+        - name: version
+          in: query
+          required: true
+          description: Nilai version keanggotaan yang terakhir dibaca
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Berhasil keluar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: integer
+        minimum: 1
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PerPage:
+      name: per_page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+  schemas:
+    Success:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        message:
+          type: string
+          example: Berhasil
+        data:
+          nullable: true
+    ListSuccess:
+      type: object
+      properties:
+        status:
+          type: string
+          example: success
+        message:
+          type: string
+          example: Daftar data
+        data:
+          type: array
+          items:
+            type: object
+        meta:
+          type: object
+          properties:
+            page:
+              type: integer
+              example: 1
+            per_page:
+              type: integer
+              example: 10
+            total:
+              type: integer
+              example: 25
+            total_pages:
+              type: integer
+              example: 3
+    Error:
+      type: object
+      properties:
+        status:
+          type: string
+          example: error
+        message:
+          type: string
+        data:
+          nullable: true
+          example: null
+        errors:
+          nullable: true
+          type: object
+    UkmInput:
+      type: object
+      required: [id_kategori, jenis, nama_ukm]
+      properties:
+        id_kategori:
+          type: integer
+          example: 1
+        jenis:
+          type: string
+          enum: [UKM, LPM]
+        nama_ukm:
+          type: string
+          example: UKM Contoh
+        deskripsi:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [aktif, nonaktif]
+          default: aktif
+    UkmUpdate:
+      type: object
+      required: [version]
+      description: "Admin wajib mengisi id_kategori, jenis, nama_ukm, dan status. Pengurus hanya mengirim deskripsi dan version."
+      properties:
+        id_kategori:
+          type: integer
+        jenis:
+          type: string
+          enum: [UKM, LPM]
+        nama_ukm:
+          type: string
+        deskripsi:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [aktif, nonaktif]
+        version:
+          type: integer
+          minimum: 1
+          example: 1
+    KegiatanInput:
+      type: object
+      required: [nama_kegiatan, tanggal_mulai, tanggal_selesai]
+      properties:
+        nama_kegiatan:
+          type: string
+          example: Rapat Kerja
+        deskripsi:
+          type: string
+          nullable: true
+        lokasi:
+          type: string
+          nullable: true
+          example: Aula
+        tanggal_mulai:
+          type: string
+          example: "2026-12-01 09:00:00"
+        tanggal_selesai:
+          type: string
+          example: "2026-12-01 12:00:00"
+    KegiatanUpdate:
+      allOf:
+        - $ref: '#/components/schemas/KegiatanInput'
+        - type: object
+          required: [version]
+          properties:
+            version:
+              type: integer
+              minimum: 1
+              example: 1
+    AnggotaUpdate:
+      type: object
+      required: [id_jabatan, status, version]
+      properties:
+        id_divisi:
+          type: integer
+          nullable: true
+        id_jabatan:
+          type: integer
+          example: 1
+        status:
+          type: string
+          enum: [aktif, nonaktif, keluar]
+        version:
+          type: integer
+          minimum: 1
+          example: 1
+  responses:
+    Unauthorized:
+      description: Token tidak ada atau tidak valid, atau username dan password salah
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Role atau kepemilikan data tidak sesuai
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Data tidak ditemukan
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Konflik versi, data duplikat, atau data masih dipakai
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unprocessable:
+      description: Input tidak valid (lihat errors per field)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    TooManyRequests:
+      description: Terlalu banyak permintaan (rate limit)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

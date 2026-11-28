@@ -1,69 +1,116 @@
-# CodeIgniter 4 Application Starter
+# Web API Ormawa TRPL Polmed
 
-## What is CodeIgniter?
+Web API data organisasi mahasiswa (UKM dan LPM) untuk proyek akhir Manajemen Database Client Server (PLMKB502), Kelompok 1. API ini menghubungkan **App Web** (admin dan pengurus) dan **App Mobile** (mahasiswa) ke satu database MySQL. Kedua aplikasi tidak mengakses database secara langsung.
 
-CodeIgniter is a PHP full-stack web framework that is light, fast, flexible and secure.
-More information can be found at the [official site](https://codeigniter.com).
+- Framework: CodeIgniter 4 (PHP 8.2+)
+- Database: MySQL 8.0 (`db_ormawa`)
+- Autentikasi: JWT (Bearer token) dengan role `admin`, `pengurus`, `mahasiswa`
 
-This repository holds a composer-installable app starter.
-It has been built from the
-[development repository](https://github.com/codeigniter4/CodeIgniter4).
+## Prasyarat
 
-More information about the plans for version 4 can be found in [CodeIgniter 4](https://forum.codeigniter.com/forumdisplay.php?fid=28) on the forums.
+- PHP 8.2 atau lebih baru dengan ekstensi `intl`, `mbstring`, `mysqlnd`, dan `curl`
+- Composer
+- MySQL 8.0.16 atau lebih baru
 
-You can read the [user guide](https://codeigniter.com/user_guide/)
-corresponding to the latest version of the framework.
+## Instalasi
 
-## Installation & updates
+1. Siapkan database: jalankan file di folder `database/` secara berurutan, `01_schema.sql` sampai `06_users_privileges.sql`. Ganti password placeholder di `06_users_privileges.sql` sebelum menjalankannya.
+2. Pasang dependensi:
+   ```bash
+   cd api
+   composer install
+   ```
+3. Salin `.env.example` menjadi `.env`, lalu isi password user database dan `JWT_SECRET`. Contoh membuat secret:
+   ```bash
+   php -r "echo bin2hex(random_bytes(32));"
+   ```
+4. Buat akun admin pertama. Buat hash password:
+   ```bash
+   php -r "echo password_hash('PASSWORD_ADMIN', PASSWORD_BCRYPT);"
+   ```
+   lalu di MySQL:
+   ```sql
+   INSERT INTO users (username, password_hash, role) VALUES ('admin', 'HASH_DI_ATAS', 'admin');
+   ```
+5. Jalankan server:
+   ```bash
+   php spark serve
+   ```
+   API berjalan di `http://localhost:8080/api/v1`.
 
-`composer create-project codeigniter4/appstarter` then `composer update` whenever
-there is a new release of the framework.
+## Dokumentasi API
 
-When updating, check the release notes to see if there are any changes you might need to apply
-to your `app` folder. The affected files can be copied or merged from
-`vendor/codeigniter4/framework/app`.
+- Swagger UI: `http://localhost:8080/docs/index.html`
+- Spesifikasi OpenAPI: `public/docs/openapi.yaml`
+- Postman collection: `docs/` (folder dokumentasi repository)
 
-## Setup
+## Ringkasan endpoint
 
-Copy `env` to `.env` and tailor for your app, specifically the baseURL
-and any database settings.
+| Method | Endpoint | Keterangan | Role |
+|---|---|---|---|
+| POST | `/auth/login` | Login, mengembalikan token JWT | semua |
+| GET | `/me` | Data pengguna login | semua |
+| GET | `/kategori`, `/jabatan` | Data pendukung | semua |
+| GET | `/ukm` | Daftar UKM (pagination, filter `q`, `jenis`, `status`) | semua |
+| GET | `/ukm/{id}` | Detail UKM | semua |
+| POST | `/ukm` | Tambah UKM | admin |
+| PUT | `/ukm/{id}` | Ubah UKM (wajib `version`) | admin, pengurus UKM tsb |
+| DELETE | `/ukm/{id}` | Hapus UKM | admin |
+| GET | `/ukm/{id}/divisi` | Daftar divisi | semua |
+| POST | `/ukm/{id}/divisi` | Tambah divisi | admin, pengurus UKM tsb |
+| DELETE | `/divisi/{id}` | Hapus divisi | admin, pengurus UKM tsb |
+| GET | `/ukm/{id}/kegiatan` | Daftar kegiatan | semua |
+| POST | `/ukm/{id}/kegiatan` | Tambah kegiatan | admin, pengurus UKM tsb |
+| PUT | `/kegiatan/{id}` | Ubah kegiatan (wajib `version`) | admin, pengurus UKM tsb |
+| DELETE | `/kegiatan/{id}` | Hapus kegiatan | admin, pengurus UKM tsb |
+| GET | `/ukm/{id}/anggota` | Daftar anggota | semua |
+| PUT | `/anggota/{id}` | Ubah divisi, jabatan, status (wajib `version`) | admin, pengurus UKM tsb |
+| DELETE | `/anggota/{id}?version=N` | Keluar dari UKM | admin, pengurus, mahasiswa (milik sendiri) |
 
-## Important Change with index.php
+## Format response
 
-`index.php` is no longer in the root of the project! It has been moved inside the *public* folder,
-for better security and separation of components.
+```json
+{ "status": "success", "message": "Daftar UKM", "data": [], "meta": { "page": 1, "per_page": 10, "total": 0, "total_pages": 0 } }
+```
+Error: `{ "status": "error", "message": "...", "data": null, "errors": { } }`
 
-This means that you should configure your web server to "point" to your project's *public* folder, and
-not to the project root. A better practice would be to configure a virtual host to point there. A poor practice would be to point your web server to the project root and expect to enter *public/...*, as the rest of your logic and the
-framework are exposed.
+| Kode | Arti |
+|---|---|
+| 200 / 201 | Berhasil / data dibuat |
+| 401 | Token tidak ada atau tidak valid |
+| 403 | Role atau kepemilikan data tidak sesuai |
+| 404 | Data tidak ditemukan |
+| 409 | Konflik versi (data sudah diubah pihak lain), duplikat, atau masih dipakai |
+| 422 | Input tidak valid |
+| 429 | Terlalu banyak permintaan (rate limit) |
 
-**Please** read the user guide for a better explanation of how CI4 works!
+## Keamanan
 
-## Repository Management
+- Token JWT (HS256) berlaku 1 jam, dikirim lewat header `Authorization: Bearer <token>`
+- Akses berdasarkan role, dan pengurus hanya dapat mengelola UKM miliknya
+- Dua user database dengan hak akses minimal: `ormawa_api_web` (admin dan pengurus) dan `ormawa_api_mobile` (mahasiswa)
+- Query memakai Query Builder dan parameter binding (mencegah SQL injection)
+- Rate limiting: sekitar 300 permintaan per menit per IP untuk seluruh API, dan 10 percobaan per menit untuk login
+- CORS hanya untuk origin yang terdaftar di `app/Config/Cors.php`
+- Optimistic locking lewat kolom `version` untuk mencegah update yang saling menimpa
 
-We use GitHub issues, in our main repository, to track **BUGS** and to track approved **DEVELOPMENT** work packages.
-We use our [forum](http://forum.codeigniter.com) to provide SUPPORT and to discuss
-FEATURE REQUESTS.
+## Struktur folder
 
-This repository is a "distribution" one, built by our release preparation script.
-Problems with it can be raised on our forum, or as issues in the main repository.
+```
+api/
+├── app/
+│   ├── Config/          Routes, Filters, Cors, Database
+│   ├── Controllers/Api/ BaseApi dan V1/ (Auth, Ukm, Divisi, Kegiatan, Anggota, Master)
+│   ├── Filters/         AuthFilter, RoleFilter, ThrottleFilter
+│   ├── Helpers/         db_helper.php (pemilih koneksi per role)
+│   └── Libraries/       AuthContext
+└── public/docs/         Swagger UI dan openapi.yaml
+```
 
-## Server Requirements
+## Anggota kelompok
 
-PHP version 8.2 or higher is required, with the following extensions installed:
-
-- [intl](http://php.net/manual/en/intl.requirements.php)
-- [mbstring](http://php.net/manual/en/mbstring.installation.php)
-
-> [!WARNING]
-> - The end of life date for PHP 7.4 was November 28, 2022.
-> - The end of life date for PHP 8.0 was November 26, 2023.
-> - The end of life date for PHP 8.1 was December 31, 2025.
-> - If you are still using below PHP 8.2, you should upgrade immediately.
-> - The end of life date for PHP 8.2 will be December 31, 2026.
-
-Additionally, make sure that the following extensions are enabled in your PHP:
-
-- json (enabled by default - don't turn it off)
-- [mysqlnd](http://php.net/manual/en/mysqlnd.install.php) if you plan to use MySQL
-- [libcurl](http://php.net/manual/en/curl.requirements.php) if you plan to use the HTTP\CURLRequest library
+Zhaskia Rinjani (Ketua)
+Andrew Simanjuntak
+Farahdina Maghfirah
+Haziq Al-Fareza
+Yasinta Azahra
