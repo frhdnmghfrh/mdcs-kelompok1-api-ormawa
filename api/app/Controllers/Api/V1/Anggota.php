@@ -26,7 +26,7 @@ class Anggota extends BaseApi
             $b->where('id_divisi', (int) $d);
         }
         if ($q = $this->request->getGet('q')) {
-            $b->like('nama', $q);
+            $b->like('nama', $q, 'both', null, true);
         }
 
         $total = (clone $b)->countAllResults(false);

@@ -28,7 +28,9 @@ class Auth extends BaseApi
             ->get()->getRowArray();
 
         // Pesan sengaja sama untuk semua kasus gagal
-        if (! $u || ! $u['is_active'] || ! password_verify($input['password'], $u['password_hash'])) {
+        // Kompatibel untuk tipe SMALLINT (0/1) maupun BOOLEAN PostgreSQL ('t'/'f')
+        $isActive = in_array($u['is_active'] ?? null, [true, 1, '1', 't', 'true'], true);
+        if (! $u || ! $isActive || ! password_verify($input['password'], $u['password_hash'])) {
             return $this->fail('Username atau password salah', 401);
         }
 

@@ -1,26 +1,26 @@
 # Web API Ormawa TRPL Polmed
 
-Web API data organisasi mahasiswa (UKM dan LPM) untuk proyek akhir Manajemen Database Client Server (PLMKB502), Kelompok 1. API ini menghubungkan **App Web** (admin dan pengurus) dan **App Mobile** (mahasiswa) ke satu database MySQL. Kedua aplikasi tidak mengakses database secara langsung.
+Web API data organisasi mahasiswa (UKM dan LPM) untuk proyek akhir Manajemen Database Client Server (PLMKB502), Kelompok 1. API ini menghubungkan **App Web** (admin dan pengurus) dan **App Mobile** (mahasiswa) ke satu database PostgreSQL (Neon). Kedua aplikasi tidak mengakses database secara langsung.
 
 - Framework: CodeIgniter 4 (PHP 8.2+)
-- Database: MySQL 8.0 (`db_ormawa`)
+- Database: PostgreSQL / Neon (`neondb`, SSL `sslmode=require`)
 - Autentikasi: JWT (Bearer token) dengan role `admin`, `pengurus`, `mahasiswa`
 
 ## Prasyarat
 
-- PHP 8.2 atau lebih baru dengan ekstensi `intl`, `mbstring`, `mysqlnd`, dan `curl`
+- PHP 8.2 atau lebih baru dengan ekstensi `pgsql`, `pdo_pgsql`, `openssl`, `intl`, `mbstring`, dan `curl`
 - Composer
-- MySQL 8.0.16 atau lebih baru
+- PostgreSQL 15+ / Neon PostgreSQL
 
 ## Instalasi
 
-1. Siapkan database: jalankan file di folder `database/` secara berurutan, `01_schema.sql` sampai `06_users_privileges.sql`. Ganti password placeholder di `06_users_privileges.sql` sebelum menjalankannya.
+1. Siapkan database PostgreSQL (skema tabel, seed data, view, stored procedure, dan trigger).
 2. Pasang dependensi:
    ```bash
    cd api
    composer install
    ```
-3. Salin `.env.example` menjadi `.env`, lalu isi password user database dan `JWT_SECRET`. Contoh membuat secret:
+3. Salin `.env.example` menjadi `.env`, lalu isi kredensial Neon PostgreSQL (`hostname`, `database`, `username`, `password`, `sslmode=require`, `options='endpoint=...'`) dan `JWT_SECRET`. Contoh membuat secret:
    ```bash
    php -r "echo bin2hex(random_bytes(32));"
    ```
@@ -28,7 +28,7 @@ Web API data organisasi mahasiswa (UKM dan LPM) untuk proyek akhir Manajemen Dat
    ```bash
    php -r "echo password_hash('PASSWORD_ADMIN', PASSWORD_BCRYPT);"
    ```
-   lalu di MySQL:
+   lalu di PostgreSQL:
    ```sql
    INSERT INTO users (username, password_hash, role) VALUES ('admin', 'HASH_DI_ATAS', 'admin');
    ```

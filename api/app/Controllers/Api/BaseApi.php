@@ -34,16 +34,56 @@ abstract class BaseApi extends BaseController
         ]);
     }
 
-    /** Petakan error database ke kode HTTP tanpa membocorkan detail server. */
-        /** Petakan error database ke kode HTTP tanpa membocorkan detail server. */
+    /** Petakan error database (PostgreSQL & MySQL) ke kode HTTP tanpa membocorkan detail server. */
     protected function dbError(\Throwable $e): ResponseInterface
     {
-        log_message('error', $e->getMessage());
+        $rawMsg = $e->getMessage();
+        log_message('error', $rawMsg);
+
+        // 1. Custom error dari Stored Procedure / Trigger PostgreSQL ([45001] -> 409, [45002] -> 422)
+        if (preg_match('/\[45001\]\s*(.+?)(?:\r?\n(?:CONTEXT|DETAIL|HINT):|\z)/s', $rawMsg, $m)) {
+            return $this->fail(trim($m[1]), 409);
+        }
+        if (preg_match('/\[45002\]\s*(.+?)(?:\r?\n(?:CONTEXT|DETAIL|HINT):|\z)/s', $rawMsg, $m)) {
+            return $this->fail(trim($m[1]), 422);
+        }
+
+        // 2. Fallback pesan error PostgreSQL (pg_query mengembalikan code 0, detail ada di message)
+        $lower = strtolower(html_entity_decode($rawMsg, ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+        if (str_contains($lower, 'konflik update:')) {
+            if (preg_match('/ERROR:\s*(.+?)(?:\r?\n(?:CONTEXT|DETAIL|HINT):|\z)/s', $rawMsg, $m)) {
+                return $this->fail(trim($m[1]), 409);
+            }
+            return $this->fail('Konflik update: data sudah diubah pengguna lain. Muat ulang data.', 409);
+        }
+        if (
+            str_contains($lower, 'duplicate key value violates unique constraint')
+            || (str_contains($lower, 'update or delete on table') && str_contains($lower, 'foreign key constraint'))
+        ) {
+            return $this->fail('Konflik data: duplikat atau masih dipakai data lain.', 409);
+        }
+        if (
+            str_contains($lower, 'foreign key constraint')
+            || str_contains($lower, 'violates check constraint')
+            || str_contains($lower, 'violates not-null constraint')
+            || str_contains($lower, 'invalid input syntax')
+        ) {
+            return $this->fail('Data tidak valid (referensi tidak ada atau melanggar aturan data).', 422);
+        }
+
+        // 3. Fallback SQLSTATE string (PDO) & kode error integer (MySQLi)
+        $codeStr = (string) $e->getCode();
+        if ($codeStr === '23505') {
+            return $this->fail('Konflik data: duplikat atau masih dipakai data lain.', 409);
+        }
+        if (in_array($codeStr, ['23503', '23514', '23502', '22P02'], true)) {
+            return $this->fail('Data tidak valid (referensi tidak ada atau melanggar aturan data).', 422);
+        }
 
         return match ((int) $e->getCode()) {
             // 45001/45002 hanya dilempar oleh SP & trigger kita, pesannya aman ditampilkan
-            45001 => $this->fail($e->getMessage(), 409),
-            45002 => $this->fail($e->getMessage(), 422),
+            45001 => $this->fail($rawMsg, 409),
+            45002 => $this->fail($rawMsg, 422),
             1062, 1451 => $this->fail('Konflik data: duplikat atau masih dipakai data lain.', 409),
             1452, 3819 => $this->fail('Data tidak valid (referensi tidak ada atau melanggar aturan data).', 422),
             default    => $this->fail('Terjadi kesalahan pada server.', 500),

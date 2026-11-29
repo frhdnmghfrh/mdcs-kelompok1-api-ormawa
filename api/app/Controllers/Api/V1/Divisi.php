@@ -38,9 +38,11 @@ class Divisi extends BaseApi
             return $this->fail('UKM tidak ditemukan', 404);
         }
 
+        $db->transException(true)->transStart();
         try {
             $db->table('divisi')->insert(['id_ukm' => $idUkm, 'nama_divisi' => trim($input['nama_divisi'])]);
             $id = (int) $db->insertID();
+            $db->transComplete();
         } catch (\Throwable $e) {
             return $this->dbError($e);   // nama divisi kembar di UKM yang sama -> 409
         }

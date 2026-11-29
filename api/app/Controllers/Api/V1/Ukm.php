@@ -15,7 +15,7 @@ class Ukm extends BaseApi
 
         $b = $db->table('v_ringkasan_ukm');
         if ($q = $this->request->getGet('q')) {
-            $b->like('nama_ukm', $q);
+            $b->like('nama_ukm', $q, 'both', null, true);
         }
         if ($jenis = $this->request->getGet('jenis')) {
             $b->where('jenis', $jenis);
@@ -74,6 +74,7 @@ class Ukm extends BaseApi
         }
 
         $db = db_for_role($this->user()->role);
+        $db->transException(true)->transStart();
         try {
             $db->table('ukm')->insert([
                 'id_kategori' => (int) $input['id_kategori'],
@@ -83,6 +84,7 @@ class Ukm extends BaseApi
                 'status'      => $input['status'] ?? 'aktif',
             ]);
             $id = (int) $db->insertID();
+            $db->transComplete();
         } catch (\Throwable $e) {
             return $this->dbError($e);
         }

@@ -46,7 +46,7 @@ class Kegiatan extends BaseApi
 
         $b = $db->table('kegiatan')->where('id_ukm', (int) $idUkm);
         if ($q = $this->request->getGet('q')) {
-            $b->like('nama_kegiatan', $q);
+            $b->like('nama_kegiatan', $q, 'both', null, true);
         }
 
         $total = (clone $b)->countAllResults(false);
@@ -78,9 +78,11 @@ class Kegiatan extends BaseApi
             return $this->fail('UKM tidak ditemukan', 404);
         }
 
+        $db->transException(true)->transStart();
         try {
             $db->table('kegiatan')->insert(['id_ukm' => $idUkm] + $this->dataFrom($input));
             $id = (int) $db->insertID();
+            $db->transComplete();
         } catch (\Throwable $e) {
             return $this->dbError($e);
         }
