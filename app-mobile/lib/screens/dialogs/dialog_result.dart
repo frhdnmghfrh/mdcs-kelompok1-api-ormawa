@@ -1,0 +1,4 @@
+enum FormDialogResult {
+  saved,
+  reloadNeeded,
+}
