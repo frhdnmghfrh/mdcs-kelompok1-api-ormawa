@@ -45,15 +45,18 @@ WORKDIR /var/www/html
 
 # Pasang dependensi PHP terlebih dahulu untuk memanfaatkan Docker layer cache
 COPY composer.json composer.lock ./
-RUN composer install --no-dev --optimize-autoloader --no-interaction --prefer-dist
+RUN composer install --no-dev --no-autoloader --no-interaction --prefer-dist
 
 # Salin source code aplikasi
 COPY . .
 
-# Siapkan izin folder writable untuk user Apache (www-data)
-RUN mkdir -p writable/cache writable/logs writable/session writable/uploads writable/debugbar \
-    && chown -R www-data:www-data writable \
-    && chmod -R 775 writable
+# Generate optimized autoloader SETELAH COPY . . agar semua class di app/ terbaca
+RUN composer dump-autoload --optimize --no-dev
+
+# Siapkan folder & izin writable SETELAH COPY . . untuk user Apache (www-data)
+RUN mkdir -p /var/www/html/writable/cache /var/www/html/writable/logs /var/www/html/writable/session /var/www/html/writable/uploads /var/www/html/writable/debugbar \
+    && chown -R www-data:www-data /var/www/html/writable \
+    && chmod -R 775 /var/www/html/writable
 
 # Salin entrypoint dinamis port Render & pastikan line-ending LF
 COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
