@@ -109,4 +109,23 @@ class Cors extends BaseConfig
          */
         'maxAge' => 7200,
     ];
+
+    public function __construct()
+    {
+        parent::__construct();
+
+        // Tambahkan origin produksi dari env (pisahkan dengan koma, mis. https://web-admin.vercel.app,https://app.example.com)
+        $extra = env('CORS_ALLOWED_ORIGINS', '');
+        if (is_string($extra) && trim($extra) !== '') {
+            $origins = array_filter(
+                array_map(static fn (string $o): string => rtrim(trim($o), '/'), explode(',', $extra)),
+                static fn (string $o): bool => $o !== ''
+            );
+
+            $this->default['allowedOrigins'] = array_values(array_unique(array_merge(
+                $this->default['allowedOrigins'],
+                $origins
+            )));
+        }
+    }
 }

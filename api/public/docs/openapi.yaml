@@ -3,17 +3,19 @@ info:
   title: Web API Ormawa TRPL Polmed
   version: 1.0.0
   description: |
-    Web API data organisasi mahasiswa (UKM dan LPM). Dipakai oleh App Web (admin dan pengurus) dan App Mobile (mahasiswa).
+    Web API data organisasi mahasiswa (UKM dan LPM) — Kelompok 1 (MDCS).
+    Dipakai oleh App Web (admin dan pengurus) dan App Mobile (mahasiswa) dengan database PostgreSQL (Neon).
 
-    **Cara mencoba:** jalankan `POST /auth/login`, salin nilai `data.token`, klik tombol **Authorize**, lalu tempel token (tanpa kata Bearer).
+    **Cara mencoba:** jalankan `POST /auth/login`, salin nilai `data.token`, klik tombol **Authorize**, lalu tempel token (tanpa kata `Bearer`).
 
     **Format response:** `{status, message, data}`. Daftar data memuat tambahan `meta` (pagination).
 
-    **Versioning data:** setiap `PUT` pada UKM, kegiatan, dan anggota wajib mengirim `version` terakhir yang dibaca. Jika data sudah diubah pihak lain, API membalas **409** beserta `errors.version_sekarang` (khusus UKM dan kegiatan).
+    **Versioning data (Optimistic Locking):** setiap `PUT` pada UKM, kegiatan, dan anggota wajib mengirim `version` terakhir yang dibaca (serta query `?version=N` pada `DELETE /anggota/{id}`). Jika data sudah diubah pihak lain, API membalas **409** beserta `errors.version_sekarang` (khusus UKM dan kegiatan).
 servers:
   - url: /api/v1
-    description: Server saat ini
+    description: Server API v1 saat ini
 tags:
+  - name: Health Check
   - name: Autentikasi
   - name: Data pendukung
   - name: UKM
@@ -23,6 +25,30 @@ tags:
 security:
   - bearerAuth: []
 paths:
+  /:
+    get:
+      tags: [Health Check]
+      summary: Health Check Render (status layanan API)
+      description: "Endpoint ringan tanpa query database untuk pemeriksaan kesehatan container di Render."
+      servers:
+        - url: /
+          description: Root server saat ini
+      security: []
+      responses:
+        "200":
+          description: Layanan API aktif
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                    example: API Ormawa Kelompok 1 aktif
+
   /auth/login:
     post:
       tags: [Autentikasi]
@@ -39,11 +65,11 @@ paths:
               properties:
                 username:
                   type: string
-                  example: nama_pengguna
+                  example: admin
                 password:
                   type: string
                   format: password
-                  example: isi-password
+                  example: admin12345
       responses:
         "200":
           description: Login berhasil
@@ -117,7 +143,7 @@ paths:
         - $ref: '#/components/parameters/PerPage'
         - name: q
           in: query
-          description: Cari berdasarkan nama UKM
+          description: Cari berdasarkan nama UKM (case-insensitive)
           schema:
             type: string
         - name: jenis
@@ -308,7 +334,7 @@ paths:
         - $ref: '#/components/parameters/PerPage'
         - name: q
           in: query
-          description: Cari berdasarkan nama kegiatan
+          description: Cari berdasarkan nama kegiatan (case-insensitive)
           schema:
             type: string
       responses:
@@ -414,7 +440,7 @@ paths:
             type: integer
         - name: q
           in: query
-          description: Cari berdasarkan nama anggota
+          description: Cari berdasarkan nama anggota (case-insensitive)
           schema:
             type: string
       responses:

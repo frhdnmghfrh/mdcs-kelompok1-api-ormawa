@@ -40,7 +40,7 @@ class App extends BaseConfig
      * something else. If you have configured your web server to remove this file
      * from your site URIs, set this variable to an empty string.
      */
-    public string $indexPage = 'index.php';
+    public string $indexPage = '';
 
     /**
      * --------------------------------------------------------------------------
@@ -199,4 +199,19 @@ class App extends BaseConfig
      * @see http://www.w3.org/TR/CSP/
      */
     public bool $CSPEnabled = false;
+
+    public function __construct()
+    {
+        parent::__construct();
+
+        // Baca baseURL dari environment variable (mendukung format CI4 maupun Render)
+        $envBaseURL = env('app.baseURL')
+            ?: env('app_baseURL')
+            ?: env('APP_BASEURL')
+            ?: env('RENDER_EXTERNAL_URL');
+
+        if (is_string($envBaseURL) && trim($envBaseURL) !== '') {
+            $this->baseURL = rtrim(trim($envBaseURL), '/') . '/';
+        }
+    }
 }

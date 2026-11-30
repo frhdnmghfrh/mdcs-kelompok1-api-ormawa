@@ -197,6 +197,51 @@ class Database extends Config
         if (ENVIRONMENT === 'testing') {
             $this->defaultGroup = 'tests';
         }
+
+        // Pastikan grup default, web, dan mobile selalu membaca konfigurasi dari environment variables
+        // (mendukung format titik CI4, underscore OS/Render, serta fallback DB_* / grup default).
+        $this->applyEnvToGroup('default');
+        $this->applyEnvToGroup('web', 'default');
+        $this->applyEnvToGroup('mobile', 'default');
+    }
+
+    private function applyEnvToGroup(string $group, ?string $fallbackGroup = null): void
+    {
+        $upper = strtoupper($group);
+
+        $map = [
+            'hostname' => ["database.{$group}.hostname", "database_{$group}_hostname", "DB_{$upper}_HOST", 'DB_HOST'],
+            'database' => ["database.{$group}.database", "database_{$group}_database", "DB_{$upper}_DATABASE", 'DB_DATABASE'],
+            'username' => ["database.{$group}.username", "database_{$group}_username", "DB_{$upper}_USERNAME", 'DB_USERNAME'],
+            'password' => ["database.{$group}.password", "database_{$group}_password", "DB_{$upper}_PASSWORD", 'DB_PASSWORD'],
+            'port'     => ["database.{$group}.port",     "database_{$group}_port",     "DB_{$upper}_PORT",     'DB_PORT'],
+            'sslmode'  => ["database.{$group}.sslmode",  "database_{$group}_sslmode",  "DB_{$upper}_SSLMODE",  'DB_SSLMODE'],
+            'options'  => ["database.{$group}.options",  "database_{$group}_options",  "DB_{$upper}_OPTIONS",  'DB_OPTIONS'],
+        ];
+
+        foreach ($map as $field => $envKeys) {
+            $val = null;
+            foreach ($envKeys as $key) {
+                $candidate = env($key);
+                if ($candidate !== null && $candidate !== '') {
+                    $val = is_string($candidate) ? trim($candidate, '\'"') : $candidate;
+                    break;
+                }
+            }
+
+            if ($val !== null && $val !== '') {
+                $this->{$group}[$field] = $field === 'port' ? (int) $val : $val;
+            } elseif ($fallbackGroup !== null) {
+                $current  = $this->{$group}[$field] ?? '';
+                $fallback = $this->{$fallbackGroup}[$field] ?? '';
+                $isDefaultPlaceholder = ($field === 'hostname' && in_array($current, ['', 'localhost', '127.0.0.1'], true))
+                    || ($field !== 'hostname' && ($current === '' || $current === null));
+
+                if ($isDefaultPlaceholder && $fallback !== '' && $fallback !== null) {
+                    $this->{$group}[$field] = $field === 'port' ? (int) $fallback : $fallback;
+                }
+            }
+        }
     }
     public array $web = [
         'DSN'        => '',
