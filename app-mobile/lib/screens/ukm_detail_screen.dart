@@ -1132,7 +1132,7 @@ class _UkmDetailScreenState extends State<UkmDetailScreen>
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
-                                  'NIM: ${anggota.nim}${anggota.prodi != null ? ' • ${anggota.prodi}' : ''}',
+                                  '${anggota.nim.isNotEmpty ? 'NIM: ${anggota.nim}' : 'NIM: -'}${anggota.prodi != null ? ' • ${anggota.prodi}' : ''}',
                                   style: const TextStyle(
                                     fontSize: 12.5,
                                     color: Color(0xFF64748B),

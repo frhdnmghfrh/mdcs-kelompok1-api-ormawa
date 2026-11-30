@@ -40,7 +40,8 @@ class UkmModel {
       deskripsi: parseNullableString(json['deskripsi']),
       version: parseInt(json['version'], fallback: 1),
       jumlahAnggota: parseNullableInt(
-        json['jumlah_anggota'] ??
+        json['jumlah_anggota_aktif'] ??
+            json['jumlah_anggota'] ??
             json['total_anggota'] ??
             json['anggota_aktif'] ??
             json['jml_anggota'],

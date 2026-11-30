@@ -52,7 +52,9 @@ class AnggotaModel {
         json['tanggal_bergabung'] ?? json['tanggal_gabung'],
       ),
       tanggalKeluar: parseNullableString(json['tanggal_keluar']),
-      prodi: parseNullableString(json['prodi'] ?? json['program_studi']),
+      prodi: parseNullableString(
+        json['kelas'] ?? json['prodi'] ?? json['program_studi'],
+      ),
     );
   }
 }
