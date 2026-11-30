@@ -57,15 +57,36 @@ class _OrmawaMobileAppState extends State<OrmawaMobileApp> {
         listenable: _authService,
         builder: (context, _) {
           if (!_authService.isInitialized) {
-            return const Scaffold(
-              body: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 14),
-                    Text('Memuat sesi Ormawa Polmed...'),
-                  ],
+            return Scaffold(
+              body: Container(
+                decoration: const BoxDecoration(
+                  gradient: AppTheme.heroGradient,
+                ),
+                child: const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      BrandLogoBadge(size: 56, iconSize: 30),
+                      SizedBox(height: 16),
+                      Text(
+                        'Ormawa TRPL Polmed',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      SizedBox(height: 14),
+                      SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2.5,
+                          color: AppTheme.accentGlow,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             );

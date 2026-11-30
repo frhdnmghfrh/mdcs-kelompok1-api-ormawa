@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/api_exception.dart';
+import '../core/app_theme.dart';
 import '../models/anggota_model.dart';
 import '../models/divisi_model.dart';
 import '../models/kegiatan_model.dart';
@@ -472,6 +473,9 @@ class _UkmDetailScreenState extends State<UkmDetailScreen>
       },
       child: Scaffold(
         appBar: AppBar(
+          flexibleSpace: Container(
+            decoration: const BoxDecoration(gradient: AppTheme.heroGradient),
+          ),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
             onPressed: () => Navigator.of(context).pop(_dirty),
@@ -1153,19 +1157,19 @@ class _UkmDetailScreenState extends State<UkmDetailScreen>
                           if (anggota.namaJabatan != null)
                             StatusBadge(
                               label: anggota.namaJabatan!,
-                              color: const Color(0xFF1A4D8F),
+                              color: AppTheme.primary,
                               icon: Icons.badge_outlined,
                             ),
                           if (anggota.namaDivisi != null)
                             StatusBadge(
                               label: anggota.namaDivisi!,
-                              color: const Color(0xFF0E7C7B),
+                              color: const Color(0xFF0369A1),
                               icon: Icons.account_tree_outlined,
                             ),
                           if (isSelf)
                             const StatusBadge(
                               label: 'Anda',
-                              color: Color(0xFF7C3AED),
+                              color: Color(0xFFB45309),
                               icon: Icons.person_outline,
                             ),
                         ],

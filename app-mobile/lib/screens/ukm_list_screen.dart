@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../core/api_exception.dart';
+import '../core/app_theme.dart';
 import '../models/pagination_meta.dart';
 import '../models/ukm_model.dart';
 import '../services/auth_service.dart';
@@ -131,29 +132,6 @@ class _UkmListScreenState extends State<UkmListScreen> {
     final isAdmin = user?.isAdmin ?? false;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Ormawa Polmed'),
-            Text(
-              'Daftar UKM & LPM TRPL',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w400,
-                color: Color(0xFF64748B),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          if (user != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 12),
-              child: Center(child: StatusBadge.role(user.role)),
-            ),
-        ],
-      ),
       floatingActionButton: isAdmin
           ? FloatingActionButton.extended(
               onPressed: _openCreateUkm,
@@ -163,9 +141,53 @@ class _UkmListScreenState extends State<UkmListScreen> {
           : null,
       body: Column(
         children: [
+          // Dark Midnight-Teal Brand Header matching App Web
+          Container(
+            decoration: const BoxDecoration(
+              gradient: AppTheme.heroGradient,
+            ),
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                child: Row(
+                  children: [
+                    const BrandLogoBadge(size: 38, iconSize: 20),
+                    const SizedBox(width: 12),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Ormawa TRPL Polmed',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.2,
+                            ),
+                          ),
+                          SizedBox(height: 2),
+                          Text(
+                            'Daftar UKM & LPM · App Mobile',
+                            style: TextStyle(
+                              color: AppTheme.textMuted,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (user != null) StatusBadge.role(user.role, onDark: true),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          // Search & Filter bar
           Container(
             color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -174,7 +196,10 @@ class _UkmListScreenState extends State<UkmListScreen> {
                   onChanged: _onSearchChanged,
                   decoration: InputDecoration(
                     hintText: 'Cari nama UKM atau LPM...',
-                    prefixIcon: const Icon(Icons.search),
+                    prefixIcon: const Icon(
+                      Icons.search,
+                      color: AppTheme.textMuted,
+                    ),
                     suffixIcon: _searchController.text.isNotEmpty
                         ? IconButton(
                             onPressed: () {
@@ -248,7 +273,7 @@ class _UkmListScreenState extends State<UkmListScreen> {
               ],
             ),
           ),
-          const Divider(height: 1),
+          const Divider(height: 1, color: AppTheme.cardBorder),
           Expanded(
             child: _buildBody(user?.idUkm),
           ),
@@ -276,7 +301,7 @@ class _UkmListScreenState extends State<UkmListScreen> {
         child: ListView(
           children: const [
             SizedBox(height: 90),
-            Icon(Icons.inbox_outlined, size: 52, color: Color(0xFF94A3B8)),
+            Icon(Icons.inbox_outlined, size: 52, color: AppTheme.textMuted),
             SizedBox(height: 12),
             Text(
               'Tidak ada UKM / LPM yang cocok',
@@ -287,7 +312,7 @@ class _UkmListScreenState extends State<UkmListScreen> {
             Text(
               'Coba ubah kata kunci pencarian atau filter.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.black54, fontSize: 13),
+              style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
             ),
           ],
         ),
@@ -305,7 +330,23 @@ class _UkmListScreenState extends State<UkmListScreen> {
                 managedUkmId != null && managedUkmId == ukm.idUkm;
             return Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Card(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: isManagedByMe
+                        ? AppTheme.primary.withValues(alpha: 0.45)
+                        : AppTheme.cardBorder,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppTheme.textPrimary.withValues(alpha: 0.03),
+                      blurRadius: 12,
+                      offset: const Offset(0, 4),
+                    ),
+                  ],
+                ),
                 clipBehavior: Clip.antiAlias,
                 child: InkWell(
                   onTap: () => _openDetail(ukm),
@@ -321,16 +362,16 @@ class _UkmListScreenState extends State<UkmListScreen> {
                               child: Text(
                                 ukm.namaUkm,
                                 style: const TextStyle(
-                                  fontSize: 16,
+                                  fontSize: 15.5,
                                   fontWeight: FontWeight.w700,
-                                  color: Color(0xFF0F172A),
+                                  color: AppTheme.textPrimary,
                                 ),
                               ),
                             ),
                             const SizedBox(width: 8),
                             const Icon(
                               Icons.chevron_right,
-                              color: Color(0xFF94A3B8),
+                              color: AppTheme.textMuted,
                             ),
                           ],
                         ),
@@ -350,7 +391,7 @@ class _UkmListScreenState extends State<UkmListScreen> {
                             if (isManagedByMe)
                               const StatusBadge(
                                 label: 'UKM Anda',
-                                color: Color(0xFF0E7C7B),
+                                color: AppTheme.primary,
                                 icon: Icons.star_outline,
                               ),
                           ],
@@ -449,7 +490,7 @@ class _StatChip extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, size: 15, color: const Color(0xFF64748B)),
+        Icon(icon, size: 15, color: AppTheme.primary),
         const SizedBox(width: 4),
         Text(
           label,

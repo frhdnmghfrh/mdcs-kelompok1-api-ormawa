@@ -98,9 +98,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Ormawa TRPL Polmed'), findsOneWidget);
-    expect(find.text('Masuk ke Akun'), findsOneWidget);
-    expect(find.text('Server API Aktif'), findsOneWidget);
+    expect(find.text('Masuk ke App Mobile'), findsOneWidget);
+    expect(find.text('Ubah'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Ubah'));
     await tester.tap(find.text('Ubah'));
     await tester.pumpAndSettle();
 

@@ -1,23 +1,27 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_theme.dart';
+
 class StatusBadge extends StatelessWidget {
   const StatusBadge({
     super.key,
     required this.label,
     required this.color,
     this.icon,
+    this.onDark = false,
   });
 
   final String label;
   final Color color;
   final IconData? icon;
+  final bool onDark;
 
   factory StatusBadge.status(String status) {
     final normalized = status.toLowerCase();
     return switch (normalized) {
       'aktif' => const StatusBadge(
           label: 'Aktif',
-          color: Color(0xFF15803D),
+          color: Color(0xFF0F766E),
           icon: Icons.check_circle_outline,
         ),
       'nonaktif' => const StatusBadge(
@@ -41,28 +45,35 @@ class StatusBadge extends StatelessWidget {
     final isLpm = jenis.toUpperCase() == 'LPM';
     return StatusBadge(
       label: jenis.toUpperCase(),
-      color: isLpm ? const Color(0xFF7C3AED) : const Color(0xFF1A4D8F),
+      color: isLpm ? const Color(0xFF0369A1) : AppTheme.primary,
     );
   }
 
-  factory StatusBadge.role(String role) {
+  factory StatusBadge.role(String role, {bool onDark = false}) {
     return switch (role.toLowerCase()) {
-      'admin' => const StatusBadge(
+      'admin' => StatusBadge(
           label: 'Admin',
-          color: Color(0xFF991B1B),
+          color: onDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B),
           icon: Icons.admin_panel_settings_outlined,
+          onDark: onDark,
         ),
-      'pengurus' => const StatusBadge(
+      'pengurus' => StatusBadge(
           label: 'Pengurus',
-          color: Color(0xFF0E7C7B),
+          color: onDark ? AppTheme.accentGlow : AppTheme.primary,
           icon: Icons.manage_accounts_outlined,
+          onDark: onDark,
         ),
-      'mahasiswa' => const StatusBadge(
+      'mahasiswa' => StatusBadge(
           label: 'Mahasiswa',
-          color: Color(0xFF1D4ED8),
+          color: onDark ? const Color(0xFF7DD3FC) : const Color(0xFF0369A1),
           icon: Icons.school_outlined,
+          onDark: onDark,
         ),
-      _ => StatusBadge(label: role, color: const Color(0xFF475569)),
+      _ => StatusBadge(
+          label: role,
+          color: onDark ? Colors.white70 : const Color(0xFF475569),
+          onDark: onDark,
+        ),
     };
   }
 
@@ -79,9 +90,15 @@ class StatusBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: onDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : color.withValues(alpha: 0.10),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color.withValues(alpha: 0.3)),
+        border: Border.all(
+          color: onDark
+              ? color.withValues(alpha: 0.45)
+              : color.withValues(alpha: 0.26),
+        ),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,

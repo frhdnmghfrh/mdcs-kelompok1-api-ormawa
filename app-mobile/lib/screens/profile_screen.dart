@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/api_exception.dart';
+import '../core/app_theme.dart';
 import '../services/auth_service.dart';
 import '../widgets/api_error_view.dart';
 import '../widgets/server_settings_dialog.dart';
@@ -65,7 +66,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFFB91C1C),
+              backgroundColor: AppTheme.danger,
             ),
             child: const Text('Keluar'),
           ),
@@ -86,6 +87,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        flexibleSpace: Container(
+          decoration: const BoxDecoration(gradient: AppTheme.heroGradient),
+        ),
         title: const Text('Profil & Koneksi'),
         actions: [
           IconButton(
@@ -95,7 +99,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ? const SizedBox(
                     width: 18,
                     height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: Colors.white,
+                    ),
                   )
                 : const Icon(Icons.sync),
           ),
@@ -104,57 +111,68 @@ class _ProfileScreenState extends State<ProfileScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Card(
-            child: Padding(
-              padding: const EdgeInsets.all(18),
-              child: Row(
-                children: [
-                  CircleAvatar(
-                    radius: 28,
-                    backgroundColor: Theme.of(context)
-                        .colorScheme
-                        .primary
-                        .withValues(alpha: 0.14),
-                    child: Icon(
-                      Icons.person,
-                      size: 30,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          user.username,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w700,
+          // Dark Midnight-Teal Identity Hero Card matching App Web theme
+          Container(
+            decoration: BoxDecoration(
+              gradient: AppTheme.heroGradient,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: [
+                BoxShadow(
+                  color: AppTheme.darkBg.withValues(alpha: 0.18),
+                  blurRadius: 18,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            padding: const EdgeInsets.all(20),
+            child: Row(
+              children: [
+                const BrandLogoBadge(size: 52, iconSize: 28),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        user.username,
+                        style: const TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      const Text(
+                        'Ormawa TRPL Polmed · Kelompok 1',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textMuted,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          StatusBadge.role(user.role, onDark: true),
+                          StatusBadge(
+                            label: 'ID User #${user.idUser}',
+                            color: const Color(0xFFCBD5E1),
+                            onDark: true,
                           ),
-                        ),
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 6,
-                          children: [
-                            StatusBadge.role(user.role),
+                          if (user.idUkm != null)
                             StatusBadge(
-                              label: 'ID User #${user.idUser}',
-                              color: const Color(0xFF475569),
+                              label: 'Kelola UKM #${user.idUkm}',
+                              color: AppTheme.accentGlow,
+                              onDark: true,
                             ),
-                            if (user.idUkm != null)
-                              StatusBadge(
-                                label: 'Kelola UKM #${user.idUkm}',
-                                color: const Color(0xFF0E7C7B),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 14),
@@ -162,32 +180,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(
               children: [
                 ListTile(
-                  leading: const Icon(Icons.dns_outlined),
-                  title: const Text('Endpoint Web API'),
-                  subtitle: Text(widget.authService.baseUrl),
+                  leading: const Icon(
+                    Icons.dns_outlined,
+                    color: AppTheme.primary,
+                  ),
+                  title: const Text(
+                    'Endpoint Web API',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                  ),
+                  subtitle: Text(
+                    widget.authService.baseUrl,
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 12,
+                    ),
+                  ),
                   trailing: TextButton(
                     onPressed: _changeServer,
                     child: const Text('Ubah'),
                   ),
                 ),
-                const Divider(height: 1),
+                const Divider(height: 1, color: AppTheme.cardBorder),
                 ListTile(
-                  leading: const Icon(Icons.security_outlined),
-                  title: const Text('Hak Akses Aktif'),
+                  leading: const Icon(
+                    Icons.security_outlined,
+                    color: AppTheme.primary,
+                  ),
+                  title: const Text(
+                    'Hak Akses Aktif',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                  ),
                   subtitle: Text(
                     user.isAdmin
                         ? 'Admin: CRUD penuh pada seluruh UKM, Divisi, Kegiatan, dan Anggota.'
                         : user.isPengurus
                             ? 'Pengurus: Kelola deskripsi UKM #${user.idUkm}, Divisi, Kegiatan, dan Anggota UKM terkait.'
                             : 'Mahasiswa: Jelajah UKM/LPM, lihat divisi, kegiatan, daftar anggota, dan keluar dari keanggotaan sendiri.',
+                    style: const TextStyle(fontSize: 12.5),
                   ),
                 ),
-                const Divider(height: 1),
+                const Divider(height: 1, color: AppTheme.cardBorder),
                 const ListTile(
-                  leading: Icon(Icons.verified_user_outlined),
-                  title: Text('Keamanan & Konsistensi'),
+                  leading: Icon(
+                    Icons.verified_user_outlined,
+                    color: AppTheme.primary,
+                  ),
+                  title: Text(
+                    'Keamanan & Konsistensi',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                  ),
                   subtitle: Text(
-                    'JWT Bearer Auth • Optimistic Locking (version + 409) • Validasi Form (422) • Pagination & Filter',
+                    'JWT Bearer Auth • Optimistic Locking (version + HTTP 409) • Validasi Form (422) • Pagination & Filter',
+                    style: TextStyle(fontSize: 12.5),
                   ),
                 ),
               ],
@@ -196,13 +240,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 18),
           OutlinedButton.icon(
             onPressed: _confirmLogout,
-            icon: const Icon(Icons.logout, color: Color(0xFFB91C1C)),
+            icon: const Icon(Icons.logout, color: AppTheme.danger),
             label: const Text(
               'Keluar dari Akun',
-              style: TextStyle(color: Color(0xFFB91C1C)),
+              style: TextStyle(
+                color: AppTheme.danger,
+                fontWeight: FontWeight.w600,
+              ),
             ),
             style: OutlinedButton.styleFrom(
               side: const BorderSide(color: Color(0xFFFCA5A5)),
+              backgroundColor: Colors.white,
             ),
           ),
         ],

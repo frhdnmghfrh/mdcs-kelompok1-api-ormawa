@@ -208,13 +208,13 @@ class _UkmFormDialogState extends State<_UkmFormDialog> {
                 Container(
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
+                    color: const Color(0xFFF0FDFA),
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFFBFDBFE)),
+                    border: Border.all(color: const Color(0xFFCCFBF1)),
                   ),
                   child: const Text(
                     'Role Pengurus hanya dapat memperbarui deskripsi UKM yang dikelola. Version dikirim otomatis untuk optimistic locking.',
-                    style: TextStyle(fontSize: 12, color: Color(0xFF1E3A8A)),
+                    style: TextStyle(fontSize: 12, color: Color(0xFF0F766E)),
                   ),
                 ),
                 const SizedBox(height: 12),
