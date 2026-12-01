@@ -9,7 +9,7 @@ class Divisi extends BaseApi
     // GET /api/v1/ukm/{id}/divisi
     public function index($idUkm = null)
     {
-        $db = db_for_role($this->user()->role);
+        $db = $this->db();
 
         if (! $db->table('ukm')->where('id_ukm', (int) $idUkm)->countAllResults()) {
             return $this->fail('UKM tidak ditemukan', 404);
@@ -33,7 +33,7 @@ class Divisi extends BaseApi
             return $this->fail('Validasi gagal', 422, $this->validator->getErrors());
         }
 
-        $db = db_for_role($this->user()->role);
+        $db = $this->db();
         if (! $db->table('ukm')->where('id_ukm', $idUkm)->countAllResults()) {
             return $this->fail('UKM tidak ditemukan', 404);
         }
@@ -55,7 +55,7 @@ class Divisi extends BaseApi
     public function delete($id = null)
     {
         $id  = (int) $id;
-        $db  = db_for_role($this->user()->role);
+        $db  = $this->db();
         $row = $db->table('divisi')->where('id_divisi', $id)->get()->getRowArray();
 
         if (! $row) {

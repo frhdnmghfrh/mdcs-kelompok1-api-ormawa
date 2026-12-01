@@ -32,6 +32,12 @@ RUN printf '%s\n' \
     '        Require all granted' \
     '        DirectoryIndex index.php index.html' \
     '    </Directory>' \
+    '    <Directory /var/www/html/public/docs>' \
+    '        Options -Indexes +FollowSymLinks' \
+    '        AllowOverride All' \
+    '        Require all granted' \
+    '        DirectoryIndex index.html' \
+    '    </Directory>' \
     '    ErrorLog ${APACHE_LOG_DIR}/error.log' \
     '    CustomLog ${APACHE_LOG_DIR}/access.log combined' \
     '</VirtualHost>' \

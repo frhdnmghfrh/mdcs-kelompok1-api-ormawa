@@ -3,13 +3,14 @@
 namespace App\Controllers\Api\V1;
 
 use App\Controllers\Api\BaseApi;
+use App\Libraries\MahasiswaApiService;
 
 class Anggota extends BaseApi
 {
     // GET /api/v1/ukm/{id}/anggota  (?page=&per_page=&status=&divisi=&q=)
     public function index($idUkm = null)
     {
-        $db = db_for_role($this->user()->role);
+        $db = $this->db();
 
         if (! $db->table('ukm')->where('id_ukm', (int) $idUkm)->countAllResults()) {
             return $this->fail('UKM tidak ditemukan', 404);
@@ -38,11 +39,171 @@ class Anggota extends BaseApi
         ]);
     }
 
-        // PUT /api/v1/anggota/{id}  -> sp_update_keanggotaan (optimistic locking)
+    // POST /api/v1/ukm/{id}/anggota  (admin, pengurus UKM terkait, atau mahasiswa daftar sendiri)
+    public function create($idUkm = null)
+    {
+        $idUkm = (int) $idUkm;
+        $user  = $this->user();
+        $input = $this->request->getJSON(true) ?? [];
+
+        if (isset($input['nim'])) {
+            $input['nim'] = trim((string) $input['nim']);
+        }
+
+        // RBAC:
+        // - admin: boleh semua UKM
+        // - pengurus: hanya UKM yang dikelolanya
+        // - mahasiswa: boleh mendaftarkan dirinya sendiri (NIM harus cocok jika akun sudah tertaut NIM)
+        if ($user->role === 'pengurus') {
+            if (! $this->canManageUkm($idUkm)) {
+                return $this->fail('Anda tidak berhak mengelola UKM ini', 403);
+            }
+        } elseif ($user->role === 'mahasiswa') {
+            $ownedNim = null;
+            if (! empty($user->nim)) {
+                $ownedNim = (string) $user->nim;
+            } elseif (preg_match('/^[0-9]{6,20}$/', (string) ($user->usr ?? ''))) {
+                $ownedNim = (string) $user->usr;
+            }
+
+            if ($ownedNim !== null) {
+                if (empty($input['nim'])) {
+                    $input['nim'] = $ownedNim;
+                } elseif ($input['nim'] !== $ownedNim) {
+                    return $this->fail('Mahasiswa hanya dapat mendaftarkan NIM milik sendiri', 403);
+                }
+            }
+        } elseif ($user->role !== 'admin') {
+            return $this->fail('Anda tidak memiliki hak akses', 403);
+        }
+
+        $rules = [
+            'nim'        => 'required|regex_match[/^[0-9]{6,20}$/]',
+            'id_divisi'  => 'permit_empty|is_natural_no_zero',
+            'id_jabatan' => 'permit_empty|is_natural_no_zero',
+            'nama'       => 'permit_empty|min_length[2]|max_length[150]',
+            'kelas'      => 'permit_empty|max_length[20]',
+        ];
+        if (! $this->validateData($input, $rules)) {
+            return $this->fail('Validasi gagal', 422, $this->validator->getErrors());
+        }
+
+        $db  = $this->db();
+        $ukm = $db->table('ukm')->select('id_ukm, status')->where('id_ukm', $idUkm)->get()->getRowArray();
+        if (! $ukm) {
+            return $this->fail('UKM tidak ditemukan', 404);
+        }
+        if (($ukm['status'] ?? '') !== 'aktif') {
+            return $this->fail('UKM nonaktif tidak dapat menerima anggota baru', 422);
+        }
+
+        // Validasi divisi (opsional, harus milik UKM yang sama)
+        $idDivisi = ! empty($input['id_divisi']) ? (int) $input['id_divisi'] : null;
+        if ($idDivisi !== null) {
+            $divExists = $db->table('divisi')
+                ->where(['id_divisi' => $idDivisi, 'id_ukm' => $idUkm])
+                ->countAllResults();
+            if (! $divExists) {
+                return $this->fail('Validasi gagal', 422, ['id_divisi' => 'Divisi tidak ditemukan pada UKM ini.']);
+            }
+        }
+
+        // Tentukan jabatan: mahasiswa selalu mendapat jabatan default 'Anggota' (tidak bisa memilih pengurus)
+        if ($user->role === 'mahasiswa' || empty($input['id_jabatan'])) {
+            $defaultJab = $db->table('jabatan')
+                ->select('id_jabatan')
+                ->where('LOWER(nama_jabatan)', 'anggota')
+                ->get()->getRowArray();
+            if (! $defaultJab) {
+                $defaultJab = $db->table('jabatan')
+                    ->select('id_jabatan')
+                    ->where('is_pengurus', 0)
+                    ->orderBy('id_jabatan', 'ASC')
+                    ->get()->getRowArray();
+            }
+            $idJabatan = $defaultJab ? (int) $defaultJab['id_jabatan'] : 5;
+        } else {
+            $idJabatan = (int) $input['id_jabatan'];
+            if (! $db->table('jabatan')->where('id_jabatan', $idJabatan)->countAllResults()) {
+                return $this->fail('Validasi gagal', 422, ['id_jabatan' => 'Jabatan tidak ditemukan.']);
+            }
+        }
+
+        // Ambil & validasi data mahasiswa dari API Mahasiswa (dengan fallback lokal jika diizinkan)
+        $mhsService = new MahasiswaApiService();
+        $mhsResult  = $mhsService->findByNim($input['nim'], $input);
+        if (! $mhsResult['ok']) {
+            return $this->fail($mhsResult['message'], $mhsResult['http_code'], $mhsResult['errors']);
+        }
+
+        $mhs = $mhsResult['data'];
+
+        // Cek duplikasi keanggotaan pada UKM yang sama (uq_kean_mhs_ukm)
+        $existing = $db->table('v_anggota_ukm')
+            ->select('id_keanggotaan, status')
+            ->where(['id_ukm' => $idUkm, 'nim' => $mhs['nim']])
+            ->get()->getRowArray();
+
+        if ($existing) {
+            if (($existing['status'] ?? '') === 'aktif') {
+                return $this->fail('Mahasiswa sudah terdaftar aktif pada UKM ini', 409, [
+                    'id_keanggotaan' => (int) $existing['id_keanggotaan'],
+                ]);
+            }
+
+            return $this->fail(
+                'Mahasiswa sudah memiliki riwayat keanggotaan pada UKM ini. Perbarui status lewat PUT /api/v1/anggota/' . $existing['id_keanggotaan'],
+                409,
+                ['id_keanggotaan' => (int) $existing['id_keanggotaan'], 'status' => $existing['status']]
+            );
+        }
+
+        // Upsert mahasiswa_ref + insert keanggotaan (version = 1) lewat stored procedure sp_daftar_anggota
+        $idKeanggotaan = 0;
+        try {
+            $res = $db->query('CALL sp_daftar_anggota(?,?,?,?,?,?,NULL)', [
+                $mhs['nim'],
+                $mhs['nama'],
+                $mhs['kelas'],
+                $idUkm,
+                $idDivisi,
+                $idJabatan,
+            ]);
+            if (is_object($res)) {
+                $out = $res->getRowArray();
+                if (is_array($out) && ! empty($out['p_id_keanggotaan'])) {
+                    $idKeanggotaan = (int) $out['p_id_keanggotaan'];
+                }
+            }
+        } catch (\Throwable $e) {
+            return $this->dbError($e);
+        }
+
+        $query = $db->table('v_anggota_ukm');
+        if ($idKeanggotaan > 0) {
+            $query->where('id_keanggotaan', $idKeanggotaan);
+        } else {
+            $query->where(['id_ukm' => $idUkm, 'nim' => $mhs['nim']]);
+        }
+        $data = $query->get()->getRowArray();
+
+        if (is_array($data)) {
+            $idKeanggotaan         = (int) ($data['id_keanggotaan'] ?? $idKeanggotaan);
+            $data['sumber_data']   = $mhsResult['source'];
+        }
+
+        if ($idKeanggotaan > 0) {
+            $this->response->setHeader('Location', site_url("api/v1/anggota/{$idKeanggotaan}"));
+        }
+
+        return $this->ok($data, 'Anggota berhasil didaftarkan', 201);
+    }
+
+    // PUT /api/v1/anggota/{id}  -> sp_update_keanggotaan (optimistic locking)
     public function update($id = null)
     {
         $id = (int) $id;
-        $db = db_for_role($this->user()->role);
+        $db = $this->db();
 
         $row = $db->table('keanggotaan')->select('id_keanggotaan, id_ukm')
                   ->where('id_keanggotaan', $id)->get()->getRowArray();
@@ -83,22 +244,26 @@ class Anggota extends BaseApi
     {
         $id   = (int) $id;
         $user = $this->user();
-        $db   = db_for_role($user->role);
+        $db   = $this->db();
 
         $version = $this->request->getGet('version');
         if (! ctype_digit((string) $version) || (int) $version < 1) {
             return $this->fail('Validasi gagal', 422, ['version' => 'Parameter version wajib diisi (angka).']);
         }
 
-        $row = $db->table('v_anggota_ukm')->select('id_keanggotaan, id_ukm, nim')
+        $row = $db->table('v_anggota_ukm')->select('id_keanggotaan, id_mahasiswa, id_ukm, nim')
                   ->where('id_keanggotaan', $id)->get()->getRowArray();
         if (! $row) {
             return $this->fail('Keanggotaan tidak ditemukan', 404);
         }
 
         if ($user->role === 'mahasiswa') {
-            // Mahasiswa hanya boleh keluar dari keanggotaannya sendiri (username = NIM)
-            if ((string) $row['nim'] !== (string) $user->usr) {
+            // Mahasiswa hanya boleh keluar dari keanggotaannya sendiri (cocok via id_mahasiswa, nim JWT, atau username=NIM)
+            $isOwner = (! empty($user->mhs) && (int) $row['id_mahasiswa'] === (int) $user->mhs)
+                || (! empty($user->nim) && (string) $row['nim'] === (string) $user->nim)
+                || (! empty($row['nim']) && (string) $row['nim'] === (string) $user->usr);
+
+            if (! $isOwner) {
                 return $this->fail('Anda hanya boleh keluar dari keanggotaan Anda sendiri', 403);
             }
         } elseif (! $this->canManageUkm((int) $row['id_ukm'])) {

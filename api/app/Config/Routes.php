@@ -5,6 +5,11 @@ use CodeIgniter\Router\RouteCollection;
 /** @var RouteCollection $routes */
 $routes->get('/', 'Home::index');
 
+// Dokumentasi Swagger UI & OpenAPI spec (agar /docs dan /docs/ tetap jalan di Apache/Render maupun php spark serve)
+$routes->get('docs', 'Docs::index');
+$routes->get('docs/', 'Docs::index');
+$routes->get('docs/openapi.yaml', 'Docs::spec');
+
 $routes->set404Override(static function () {
     service('response')->setStatusCode(404)->setContentType('application/json');
     echo json_encode([
@@ -17,9 +22,14 @@ $routes->set404Override(static function () {
 $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1', 'filter' => 'throttle:300,api'], function ($routes) {
     $routes->options('(:any)', static function () {});
     $routes->post('auth/login', 'Auth::login', ['filter' => 'throttle:10,login']);
+    $routes->post('auth/register', 'Auth::register', ['filter' => 'throttle:10,register']);
 
     $routes->group('', ['filter' => 'auth'], function ($routes) {
         $routes->get('me', 'Auth::me');
+
+        // Pengelolaan Akun (khusus admin)
+        $routes->get('users', 'Users::index', ['filter' => 'role:admin']);
+        $routes->post('users', 'Users::create', ['filter' => 'role:admin']);
 
         // Data pendukung
         $routes->get('kategori', 'Master::kategori');
@@ -45,6 +55,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1', 'filter' => '
 
         // Anggota
         $routes->get('ukm/(:num)/anggota', 'Anggota::index/$1');
+        $routes->post('ukm/(:num)/anggota', 'Anggota::create/$1');
         $routes->put('anggota/(:num)', 'Anggota::update/$1', ['filter' => 'role:admin,pengurus']);
         $routes->delete('anggota/(:num)', 'Anggota::leave/$1');
     });

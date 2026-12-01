@@ -1,0 +1,6 @@
+# Pastikan /docs dan /docs/ langsung menyajikan Swagger UI (index.html)
+# tanpa diproses oleh mod_rewrite CodeIgniter 4 (index.php).
+DirectoryIndex index.html
+<IfModule mod_rewrite.c>
+	RewriteEngine Off
+</IfModule>

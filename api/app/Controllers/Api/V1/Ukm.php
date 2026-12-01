@@ -11,7 +11,7 @@ class Ukm extends BaseApi
     {
         $page = max(1, (int) ($this->request->getGet('page') ?? 1));
         $per  = min(100, max(1, (int) ($this->request->getGet('per_page') ?? 10)));
-        $db   = db_for_role($this->user()->role);
+        $db   = $this->db();
 
         $b = $db->table('v_ringkasan_ukm');
         if ($q = $this->request->getGet('q')) {
@@ -36,7 +36,7 @@ class Ukm extends BaseApi
     // GET /api/v1/ukm/{id}
     public function show($id = null)
     {
-        $db  = db_for_role($this->user()->role);
+        $db  = $this->db();
         $row = $db->table('ukm u')
             ->select('u.id_ukm, u.jenis, u.nama_ukm, u.deskripsi, u.status, u.version, k.nama_kategori')
             ->join('kategori_ukm k', 'k.id_kategori = u.id_kategori')
@@ -73,7 +73,7 @@ class Ukm extends BaseApi
             return $this->fail('Validasi gagal', 422, $this->validator->getErrors());
         }
 
-        $db = db_for_role($this->user()->role);
+        $db = $this->db();
         $db->transException(true)->transStart();
         try {
             $db->table('ukm')->insert([
@@ -121,7 +121,7 @@ class Ukm extends BaseApi
             return $this->fail('Validasi gagal', 422, $this->validator->getErrors());
         }
 
-        $db = db_for_role($user->role);
+        $db = $this->db();
         if (! $this->ukmRow($db, $id)) {
             return $this->fail('UKM tidak ditemukan', 404);
         }
@@ -160,7 +160,7 @@ class Ukm extends BaseApi
     public function delete($id = null)
     {
         $id = (int) $id;
-        $db = db_for_role($this->user()->role);
+        $db = $this->db();
 
         if (! $this->ukmRow($db, $id)) {
             return $this->fail('UKM tidak ditemukan', 404);

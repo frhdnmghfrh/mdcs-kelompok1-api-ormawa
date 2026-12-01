@@ -210,14 +210,75 @@ class Database extends Config
         $upper = strtoupper($group);
 
         $map = [
-            'hostname' => ["database.{$group}.hostname", "database_{$group}_hostname", "DB_{$upper}_HOST", 'DB_HOST'],
-            'database' => ["database.{$group}.database", "database_{$group}_database", "DB_{$upper}_DATABASE", 'DB_DATABASE'],
-            'username' => ["database.{$group}.username", "database_{$group}_username", "DB_{$upper}_USERNAME", 'DB_USERNAME'],
-            'password' => ["database.{$group}.password", "database_{$group}_password", "DB_{$upper}_PASSWORD", 'DB_PASSWORD'],
-            'port'     => ["database.{$group}.port",     "database_{$group}_port",     "DB_{$upper}_PORT",     'DB_PORT'],
-            'sslmode'  => ["database.{$group}.sslmode",  "database_{$group}_sslmode",  "DB_{$upper}_SSLMODE",  'DB_SSLMODE'],
-            'options'  => ["database.{$group}.options",  "database_{$group}_options",  "DB_{$upper}_OPTIONS",  'DB_OPTIONS'],
+            'hostname' => [
+                "database.{$group}.hostname",
+                "database_{$group}_hostname",
+                "DATABASE_{$upper}_HOSTNAME",
+                "DB_{$upper}_HOST",
+            ],
+            'database' => [
+                "database.{$group}.database",
+                "database_{$group}_database",
+                "DATABASE_{$upper}_DATABASE",
+                "DB_{$upper}_DATABASE",
+            ],
+            'username' => [
+                "database.{$group}.username",
+                "database_{$group}_username",
+                "DATABASE_{$upper}_USERNAME",
+                "DB_{$upper}_USERNAME",
+            ],
+            'password' => [
+                "database.{$group}.password",
+                "database_{$group}_password",
+                "DATABASE_{$upper}_PASSWORD",
+                "DB_{$upper}_PASSWORD",
+            ],
+            'DBDriver' => [
+                "database.{$group}.DBDriver",
+                "database_{$group}_DBDriver",
+                "DATABASE_{$upper}_DBDRIVER",
+                "DB_{$upper}_DRIVER",
+            ],
+            'port' => [
+                "database.{$group}.port",
+                "database_{$group}_port",
+                "DATABASE_{$upper}_PORT",
+                "DB_{$upper}_PORT",
+            ],
+            'schema' => [
+                "database.{$group}.schema",
+                "database_{$group}_schema",
+                "DATABASE_{$upper}_SCHEMA",
+                "DB_{$upper}_SCHEMA",
+            ],
+            'sslmode' => [
+                "database.{$group}.sslmode",
+                "database_{$group}_sslmode",
+                "DATABASE_{$upper}_SSLMODE",
+                "DB_{$upper}_SSLMODE",
+            ],
+            'options' => [
+                "database.{$group}.options",
+                "database_{$group}_options",
+                "DATABASE_{$upper}_OPTIONS",
+                "DB_{$upper}_OPTIONS",
+            ],
         ];
+
+        // Alias generik DB_* hanya dipakai sebagai fallback untuk grup 'default'
+        // agar kredensial khusus grup 'web' dan 'mobile' tidak tertimpa secara diam-diam.
+        if ($group === 'default') {
+            $map['hostname'][] = 'DB_HOST';
+            $map['database'][] = 'DB_DATABASE';
+            $map['username'][] = 'DB_USERNAME';
+            $map['password'][] = 'DB_PASSWORD';
+            $map['DBDriver'][] = 'DB_DRIVER';
+            $map['port'][]     = 'DB_PORT';
+            $map['schema'][]   = 'DB_SCHEMA';
+            $map['sslmode'][]  = 'DB_SSLMODE';
+            $map['options'][]  = 'DB_OPTIONS';
+        }
 
         foreach ($map as $field => $envKeys) {
             $val = null;

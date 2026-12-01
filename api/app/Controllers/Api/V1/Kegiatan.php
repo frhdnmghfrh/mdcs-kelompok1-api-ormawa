@@ -36,7 +36,7 @@ class Kegiatan extends BaseApi
     // GET /api/v1/ukm/{id}/kegiatan  (?page=&per_page=&q=)
     public function index($idUkm = null)
     {
-        $db = db_for_role($this->user()->role);
+        $db = $this->db();
         if (! $db->table('ukm')->where('id_ukm', (int) $idUkm)->countAllResults()) {
             return $this->fail('UKM tidak ditemukan', 404);
         }
@@ -73,7 +73,7 @@ class Kegiatan extends BaseApi
             return $this->fail('Validasi gagal', 422, ['tanggal_selesai' => 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai.']);
         }
 
-        $db = db_for_role($this->user()->role);
+        $db = $this->db();
         if (! $db->table('ukm')->where('id_ukm', $idUkm)->countAllResults()) {
             return $this->fail('UKM tidak ditemukan', 404);
         }
@@ -95,7 +95,7 @@ class Kegiatan extends BaseApi
     public function update($id = null)
     {
         $id  = (int) $id;
-        $db  = db_for_role($this->user()->role);
+        $db  = $this->db();
         $row = $this->row($db, $id);
 
         if (! $row) {
@@ -135,7 +135,7 @@ class Kegiatan extends BaseApi
     public function delete($id = null)
     {
         $id  = (int) $id;
-        $db  = db_for_role($this->user()->role);
+        $db  = $this->db();
         $row = $this->row($db, $id);
 
         if (! $row) {

@@ -16,6 +16,9 @@ Options -Indexes
 	# http://httpd.apache.org/docs/current/mod/mod_rewrite.html#rewritebase
 	# RewriteBase /
 
+	# Pastikan /docs dan /docs/ langsung menyajikan Swagger UI (hindari 404 CI4 & redirect port internal)
+	RewriteRule ^docs/?$ docs/index.html [L]
+
 	# Redirect Trailing Slashes...
 	RewriteCond %{REQUEST_FILENAME} !-d
 	RewriteCond %{REQUEST_URI} (.+)/$

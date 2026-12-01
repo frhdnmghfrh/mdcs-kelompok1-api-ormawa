@@ -9,10 +9,38 @@ use CodeIgniter\HTTP\ResponseInterface;
 abstract class BaseApi extends BaseController
 {
     protected $helpers = ['db'];
-    /** Data user dari token (isi: sub, role, ukm, usr). Null jika tidak login. */
+    /** Data user dari token (isi: sub, role, ukm, mhs, nim, usr). Null jika tidak login. */
     protected function user(): ?object
     {
         return AuthContext::$user;
+    }
+
+    /** Ambil tipe client dari header X-Client-Type (web|mobile), jika dikirim. */
+    protected function clientType(): ?string
+    {
+        $raw = strtolower(trim($this->request->getHeaderLine('X-Client-Type')));
+
+        return in_array($raw, ['web', 'mobile'], true) ? $raw : null;
+    }
+
+    /** Tentukan grup koneksi DB least-privilege ('web' atau 'mobile') untuk request saat ini. */
+    protected function dbGroup(?string $overrideGroup = null): string
+    {
+        if ($overrideGroup !== null && in_array($overrideGroup, ['web', 'mobile'], true)) {
+            return $overrideGroup;
+        }
+
+        $method  = strtoupper($this->request->getMethod());
+        $isWrite = ! in_array($method, ['GET', 'HEAD', 'OPTIONS'], true);
+        $role    = $this->user()->role ?? null;
+
+        return db_group_for_role($role, $this->clientType(), $isWrite);
+    }
+
+    /** Ambil koneksi DB least-privilege ('web' atau 'mobile') sesuai role & X-Client-Type. */
+    protected function db(?string $overrideGroup = null): \CodeIgniter\Database\BaseConnection
+    {
+        return \Config\Database::connect($this->dbGroup($overrideGroup));
     }
 
     protected function ok($data = null, string $msg = 'Berhasil', int $code = 200, array $meta = []): ResponseInterface
@@ -73,6 +101,9 @@ abstract class BaseApi extends BaseController
 
         // 3. Fallback SQLSTATE string (PDO) & kode error integer (MySQLi)
         $codeStr = (string) $e->getCode();
+        if ($codeStr === '42501' || str_contains($lower, 'permission denied')) {
+            return $this->fail('Koneksi database tidak memiliki izin untuk operasi ini.', 403);
+        }
         if ($codeStr === '23505') {
             return $this->fail('Konflik data: duplikat atau masih dipakai data lain.', 409);
         }

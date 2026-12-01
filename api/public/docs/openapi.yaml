@@ -11,12 +11,17 @@ info:
     **Format response:** `{status, message, data}`. Daftar data memuat tambahan `meta` (pagination).
 
     **Versioning data (Optimistic Locking):** setiap `PUT` pada UKM, kegiatan, dan anggota wajib mengirim `version` terakhir yang dibaca (serta query `?version=N` pada `DELETE /anggota/{id}`). Jika data sudah diubah pihak lain, API membalas **409** beserta `errors.version_sekarang` (khusus UKM dan kegiatan).
+
+    **Least-Privilege Database (`web` vs `mobile`):** role `mahasiswa` selalu menggunakan koneksi database `mobile` (`ormawa_api_mobile`), sedangkan `admin`/`pengurus` menggunakan koneksi `web` (`ormawa_api_web`). Client dapat mengirim header opsional `X-Client-Type: web|mobile` (pada `POST /auth/login` atau operasi baca `GET` admin/pengurus).
+
+    **Integrasi API Mahasiswa:** pendaftaran anggota (`POST /ukm/{id}/anggota`) dan registrasi mahasiswa (`POST /auth/register`) memvalidasi NIM ke API Mahasiswa eksternal (dengan opsi fallback input `nama`/`kelas` jika API eksternal timeout/down dan `MAHASISWA_API_ALLOW_FALLBACK=true`).
 servers:
   - url: /api/v1
     description: Server API v1 saat ini
 tags:
   - name: Health Check
   - name: Autentikasi
+  - name: Pengguna
   - name: Data pendukung
   - name: UKM
   - name: Divisi
@@ -53,8 +58,10 @@ paths:
     post:
       tags: [Autentikasi]
       summary: Login dan ambil token JWT
-      description: "Dipakai bersama oleh App Web dan App Mobile. Dibatasi sekitar 10 percobaan per menit per IP."
+      description: "Dipakai bersama oleh App Web dan App Mobile. Dibatasi sekitar 10 percobaan per menit per IP. Default memakai koneksi DB `mobile`; kirim header `X-Client-Type: web` untuk jalur Web Admin."
       security: []
+      parameters:
+        - $ref: '#/components/parameters/ClientType'
       requestBody:
         required: true
         content:
@@ -92,6 +99,51 @@ paths:
         "429":
           $ref: '#/components/responses/TooManyRequests'
 
+  /auth/register:
+    post:
+      tags: [Autentikasi]
+      summary: Registrasi akun mahasiswa baru (publik, tanpa JWT)
+      description: "Memvalidasi & menyinkronkan NIM melalui API Mahasiswa eksternal, upsert ke tabel `mahasiswa_ref`, lalu membuat akun di `users` dengan role `mahasiswa`. Jika API Mahasiswa down/timeout dan `MAHASISWA_API_ALLOW_FALLBACK=true`, field opsional `nama` (dan `kelas`) dipakai sebagai fallback."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterInput'
+      responses:
+        "201":
+          description: Registrasi berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+              example:
+                status: success
+                message: Registrasi akun mahasiswa berhasil
+                data:
+                  id_user: 4
+                  username: putri_mashita
+                  role: mahasiswa
+                  id_mahasiswa: 5
+                  id_ukm: null
+                  is_active: 1
+                  created_at: "2026-12-01 10:00:00"
+                  nim: "2405181127"
+                  nama: PUTRI MASHITA NURIYADI
+                  kelas: TRPL 5B
+                  sumber_data: api
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
+
   /me:
     get:
       tags: [Autentikasi]
@@ -105,6 +157,70 @@ paths:
                 $ref: '#/components/schemas/Success'
         "401":
           $ref: '#/components/responses/Unauthorized'
+
+  /users:
+    get:
+      tags: [Pengguna]
+      summary: Daftar akun pengguna (khusus admin, dengan pagination dan filter)
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PerPage'
+        - name: role
+          in: query
+          description: Filter berdasarkan role pengguna
+          schema:
+            type: string
+            enum: [admin, pengurus, mahasiswa]
+        - name: id_ukm
+          in: query
+          description: Filter pengurus berdasarkan id_ukm
+          schema:
+            type: integer
+        - name: search
+          in: query
+          description: Cari berdasarkan username (case-insensitive)
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Berhasil
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListSuccess'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Pengguna]
+      summary: Buat akun pengguna baru (khusus admin)
+      description: "Admin dapat membuat akun dengan role `admin`, `pengurus` (wajib menyertakan `id_ukm` yang valid), atau `mahasiswa` (opsional menautkan `id_mahasiswa` atau `nim`). Field `password_hash` tidak pernah dikembalikan."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserInput'
+      responses:
+        "201":
+          description: Akun pengguna berhasil dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /kategori:
     get:
@@ -454,6 +570,35 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         "404":
           $ref: '#/components/responses/NotFound'
+    post:
+      tags: [Anggota]
+      summary: Daftarkan / tambah anggota UKM (admin, pengurus UKM terkait, atau mahasiswa daftar sendiri)
+      description: "Memvalidasi NIM melalui API Mahasiswa eksternal (dengan dukungan fallback lokal jika API eksternal down dan `MAHASISWA_API_ALLOW_FALLBACK=true`), upsert ke `mahasiswa_ref`, lalu memasukkan keanggotaan baru dengan `version = 1` melalui `sp_daftar_anggota`. Pengurus hanya boleh menambah anggota ke UKM miliknya sendiri; mahasiswa hanya boleh mendaftarkan dirinya sendiri (otomatis mendapat jabatan Anggota)."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnggotaInput'
+      responses:
+        "201":
+          description: Anggota berhasil didaftarkan
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+        "503":
+          $ref: '#/components/responses/ServiceUnavailable'
 
   /anggota/{id}:
     parameters:
@@ -522,6 +667,14 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
+    ClientType:
+      name: X-Client-Type
+      in: header
+      required: false
+      description: "Penanda tipe client (`web` atau `mobile`) untuk pemilihan koneksi database least-privilege."
+      schema:
+        type: string
+        enum: [web, mobile]
     Id:
       name: id
       in: path
@@ -670,6 +823,106 @@ components:
               type: integer
               minimum: 1
               example: 1
+    RegisterInput:
+      type: object
+      required: [nim, username, password]
+      properties:
+        nim:
+          type: string
+          pattern: "^[0-9]{6,20}$"
+          example: "2405181127"
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          example: putri_mashita
+        password:
+          type: string
+          format: password
+          minLength: 6
+          example: rahasia123
+        nama:
+          type: string
+          nullable: true
+          description: "Opsional: dipakai sebagai fallback hanya jika API Mahasiswa down/timeout dan MAHASISWA_API_ALLOW_FALLBACK=true"
+          example: PUTRI MASHITA NURIYADI
+        kelas:
+          type: string
+          nullable: true
+          description: "Opsional: dipakai bersama fallback nama jika API Mahasiswa down/timeout"
+          example: TRPL 5B
+    UserInput:
+      type: object
+      required: [username, password, role]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          example: pengurus_robotic
+        password:
+          type: string
+          format: password
+          minLength: 6
+          example: rahasia123
+        role:
+          type: string
+          enum: [admin, pengurus, mahasiswa]
+          example: pengurus
+        id_ukm:
+          type: integer
+          nullable: true
+          description: "Wajib diisi dan harus valid di tabel ukm jika role = pengurus"
+          example: 7
+        id_mahasiswa:
+          type: integer
+          nullable: true
+          description: "Opsional: tautkan ke mahasiswa_ref yang sudah ada"
+        nim:
+          type: string
+          nullable: true
+          description: "Opsional: sinkronkan dan tautkan NIM mahasiswa saat membuat akun"
+          example: "2405181127"
+        nama:
+          type: string
+          nullable: true
+          description: "Opsional fallback nama jika nim diisi dan API Mahasiswa down"
+        kelas:
+          type: string
+          nullable: true
+          description: "Opsional fallback kelas jika nim diisi dan API Mahasiswa down"
+        is_active:
+          type: integer
+          enum: [0, 1]
+          default: 1
+    AnggotaInput:
+      type: object
+      required: [nim]
+      properties:
+        nim:
+          type: string
+          pattern: "^[0-9]{6,20}$"
+          example: "2405181127"
+        id_divisi:
+          type: integer
+          nullable: true
+          description: "Opsional: id_divisi yang dimiliki UKM target"
+          example: 1
+        id_jabatan:
+          type: integer
+          nullable: true
+          description: "Opsional (hanya untuk admin/pengurus; default jabatan Anggota). Diabaikan untuk role mahasiswa."
+          example: 5
+        nama:
+          type: string
+          nullable: true
+          description: "Opsional: dipakai sebagai fallback hanya jika API Mahasiswa down/timeout dan MAHASISWA_API_ALLOW_FALLBACK=true"
+          example: PUTRI MASHITA NURIYADI
+        kelas:
+          type: string
+          nullable: true
+          description: "Opsional: dipakai bersama fallback nama jika API Mahasiswa down/timeout"
+          example: TRPL 5B
     AnggotaUpdate:
       type: object
       required: [id_jabatan, status, version]
@@ -720,6 +973,12 @@ components:
             $ref: '#/components/schemas/Error'
     TooManyRequests:
       description: Terlalu banyak permintaan (rate limit)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ServiceUnavailable:
+      description: Layanan eksternal (API Mahasiswa) sedang tidak dapat dijangkau atau timeout
       content:
         application/json:
           schema:
