@@ -36,11 +36,11 @@ class MahasiswaApiService
      */
     public function __construct(?CURLRequest $httpClient = null, ?CacheInterface $cache = null, ?array $config = null)
     {
-        $rawUrl  = $config['url'] ?? env('MAHASISWA_API_URL', '');
-        $rawUser = $config['username'] ?? env('MAHASISWA_API_USERNAME', '');
-        $rawPass = $config['password'] ?? env('MAHASISWA_API_PASSWORD', '');
-        $rawFall = $config['allow_fallback'] ?? env('MAHASISWA_API_ALLOW_FALLBACK', true);
-        $rawTime = $config['timeout'] ?? env('MAHASISWA_API_TIMEOUT', self::MIN_TIMEOUT_SEC);
+        $rawUrl  = $config['url'] ?? $this->readEnv('MAHASISWA_API_URL', '');
+        $rawUser = $config['username'] ?? $this->readEnv('MAHASISWA_API_USERNAME', '');
+        $rawPass = $config['password'] ?? $this->readEnv('MAHASISWA_API_PASSWORD', '');
+        $rawFall = $config['allow_fallback'] ?? $this->readEnv('MAHASISWA_API_ALLOW_FALLBACK', true);
+        $rawTime = $config['timeout'] ?? $this->readEnv('MAHASISWA_API_TIMEOUT', self::MIN_TIMEOUT_SEC);
 
         $this->baseUrl       = rtrim($this->cleanEnvString($rawUrl), '/');
         $this->username      = $this->cleanEnvString($rawUser);
@@ -54,6 +54,25 @@ class MahasiswaApiService
     public function isFallbackAllowed(): bool
     {
         return $this->allowFallback;
+    }
+
+    /**
+     * Alias dari findByNim() untuk mengambil & memvalidasi data mahasiswa berdasarkan NIM.
+     *
+     * @param array<string,mixed> $fallbackInput
+     *
+     * @return array{
+     *   ok: bool,
+     *   http_code: int,
+     *   source: 'api'|'fallback'|null,
+     *   message: string,
+     *   data: array<string,mixed>|null,
+     *   errors: array<string,string>|null
+     * }
+     */
+    public function getByNim(string $nim, array $fallbackInput = []): array
+    {
+        return $this->findByNim($nim, $fallbackInput);
     }
 
     /**
@@ -76,10 +95,21 @@ class MahasiswaApiService
         $nim = trim($nim);
 
         if (! $this->isConfigured()) {
+            $missing = [];
+            if ($this->baseUrl === '' || ! preg_match('#^https?://[a-zA-Z0-9.-]+#', $this->baseUrl)) {
+                $missing[] = 'MAHASISWA_API_URL';
+            }
+            if ($this->username === '') {
+                $missing[] = 'MAHASISWA_API_USERNAME';
+            }
+            if ($this->password === '') {
+                $missing[] = 'MAHASISWA_API_PASSWORD';
+            }
+
             return $this->handleUnavailable(
                 $nim,
                 $fallbackInput,
-                'Konfigurasi MAHASISWA_API_URL / kredensial belum diatur.'
+                'Konfigurasi env belum lengkap/valid: ' . implode(', ', $missing)
             );
         }
 
@@ -93,6 +123,7 @@ class MahasiswaApiService
 
         // Jika 401 (token kedaluwarsa/ditolak), hapus cache lalu login ulang 1 kali dan retry
         if ($response['status'] === 401) {
+            $this->logStderr("NIM {$nim}: HTTP 401 dari {$response['url']}, mencoba refresh token 1x.");
             $this->cache->delete(self::TOKEN_CACHE_KEY);
 
             $refreshResult = $this->getToken(true);
@@ -149,7 +180,7 @@ class MahasiswaApiService
                 return $this->handleUnavailable(
                     $nim,
                     $fallbackInput,
-                    'Format response API Mahasiswa tidak sesuai atau field nama kosong.'
+                    "Format response {$response['url']} tidak sesuai atau field nama kosong (HTTP {$status})."
                 );
             }
 
@@ -167,7 +198,7 @@ class MahasiswaApiService
         return $this->handleUnavailable(
             $nim,
             $fallbackInput,
-            "API Mahasiswa mengembalikan HTTP {$status}."
+            "GET {$response['url']} mengembalikan HTTP {$status}."
         );
     }
 
@@ -228,19 +259,31 @@ class MahasiswaApiService
                 'connect_timeout' => $this->timeout,
             ]);
         } catch (\Throwable $e) {
-            return ['ok' => false, 'token' => null, 'message' => 'Gagal menghubungi endpoint login API Mahasiswa: ' . $e->getMessage()];
+            $msg = "POST {$url} gagal (exception): " . $e->getMessage();
+            $this->logStderr($msg);
+
+            return ['ok' => false, 'token' => null, 'message' => $msg];
         }
 
         $status = $response->getStatusCode();
         $json   = json_decode((string) $response->getBody(), true);
 
         if ($status < 200 || $status >= 300 || ! is_array($json)) {
-            return ['ok' => false, 'token' => null, 'message' => "Login ke API Mahasiswa gagal (HTTP {$status})."];
+            $apiMsg = is_array($json) && isset($json['message']) && is_string($json['message'])
+                ? ' (' . $json['message'] . ')'
+                : '';
+            $msg = "POST {$url} gagal dengan HTTP {$status}{$apiMsg}.";
+            $this->logStderr($msg);
+
+            return ['ok' => false, 'token' => null, 'message' => $msg];
         }
 
-        $token = $json['data']['token'] ?? $json['token'] ?? null;
+        $token = $json['data']['token'] ?? $json['token'] ?? $json['data']['access_token'] ?? $json['access_token'] ?? null;
         if (! is_string($token) || trim($token) === '') {
-            return ['ok' => false, 'token' => null, 'message' => 'Response login API Mahasiswa tidak memuat data.token.'];
+            $msg = "POST {$url} mengembalikan HTTP {$status} namun tidak memuat field data.token.";
+            $this->logStderr($msg);
+
+            return ['ok' => false, 'token' => null, 'message' => $msg];
         }
 
         $this->cache->save(self::TOKEN_CACHE_KEY, $token, self::TOKEN_CACHE_TTL);
@@ -251,7 +294,7 @@ class MahasiswaApiService
     /**
      * Panggil GET {MAHASISWA_API_URL}/integrasi/mahasiswa/{nim}.
      *
-     * @return array{status: int, json: array<string,mixed>|null, error: ?string}
+     * @return array{url: string, status: int, json: array<string,mixed>|null, error: ?string}
      */
     private function fetchMahasiswa(string $nim, string $token): array
     {
@@ -269,13 +312,21 @@ class MahasiswaApiService
                 'connect_timeout' => $this->timeout,
             ]);
         } catch (\Throwable $e) {
-            return ['status' => 0, 'json' => null, 'error' => 'Request ke API Mahasiswa gagal/timeout: ' . $e->getMessage()];
+            $msg = "GET {$url} gagal (exception): " . $e->getMessage();
+            $this->logStderr($msg);
+
+            return ['url' => $url, 'status' => 0, 'json' => null, 'error' => $msg];
         }
 
-        $status = $response->getStatusCode();
+        $status  = $response->getStatusCode();
         $decoded = json_decode((string) $response->getBody(), true);
 
+        if ($status >= 500 || ($status >= 400 && $status !== 404 && $status !== 401)) {
+            $this->logStderr("GET {$url} mengembalikan HTTP {$status}.");
+        }
+
         return [
+            'url'    => $url,
             'status' => $status,
             'json'   => is_array($decoded) ? $decoded : null,
             'error'  => null,
@@ -298,7 +349,9 @@ class MahasiswaApiService
      */
     private function handleUnavailable(string $nim, array $fallbackInput, string $reason): array
     {
-        log_message('warning', sprintf('[MahasiswaApiService] NIM %s gagal diambil dari API eksternal: %s', $nim, $reason));
+        $logMsg = sprintf('[MahasiswaApiService] NIM %s gagal diambil dari API eksternal: %s', $nim, $reason);
+        $this->logStderr($logMsg);
+        log_message('error', $logMsg);
 
         if ($this->allowFallback) {
             $source = isset($fallbackInput['fallback']) && is_array($fallbackInput['fallback'])
@@ -383,11 +436,12 @@ class MahasiswaApiService
             return $this->httpClient;
         }
 
+        // Signature CI4: Services::curlrequest(array $options = [], ?ResponseInterface $response = null, ?App $config = null, bool $getShared = true)
         return Services::curlrequest([
             'timeout'         => $this->timeout,
             'connect_timeout' => $this->timeout,
             'http_errors'     => false,
-        ], false);
+        ], null, null, false);
     }
 
     private function isConfigured(): bool
@@ -397,6 +451,47 @@ class MahasiswaApiService
         }
 
         return (bool) preg_match('#^https?://[a-zA-Z0-9.-]+#', $this->baseUrl);
+    }
+
+    /**
+     * Baca environment variable secara menyeluruh dari getenv(), $_ENV, $_SERVER, dan helper env() CI4.
+     *
+     * @param mixed $default
+     *
+     * @return mixed
+     */
+    private function readEnv(string $key, $default = null)
+    {
+        $val = getenv($key);
+        if ($val !== false && $val !== '') {
+            return $val;
+        }
+
+        if (isset($_ENV[$key]) && $_ENV[$key] !== '') {
+            return $_ENV[$key];
+        }
+
+        if (isset($_SERVER[$key]) && $_SERVER[$key] !== '') {
+            return $_SERVER[$key];
+        }
+
+        $ciVal = env($key);
+        if ($ciVal !== null && $ciVal !== '') {
+            return $ciVal;
+        }
+
+        return $default;
+    }
+
+    /**
+     * Tulis log ke stderr / Apache ErrorLog (terlihat langsung di Render Logs)
+     * tanpa pernah mencatat password maupun token.
+     */
+    private function logStderr(string $message): void
+    {
+        if (ENVIRONMENT !== 'testing') {
+            error_log('[MahasiswaApiService] ' . $message);
+        }
     }
 
     private function cleanEnvString($value): string

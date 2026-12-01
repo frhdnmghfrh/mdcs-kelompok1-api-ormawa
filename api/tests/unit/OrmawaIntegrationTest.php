@@ -183,6 +183,24 @@ final class OrmawaIntegrationTest extends CIUnitTestCase
         $this->assertSame(503, $resNoFb['http_code']);
     }
 
+    public function testMahasiswaApiServiceCreatesDefaultCurlRequestWithoutTypeError(): void
+    {
+        // Memastikan Services::curlrequest() dipanggil dengan urutan argumen CI4 yang benar
+        $svc = new MahasiswaApiService(null, new DummyHandler(new Cache()), [
+            'url'            => 'https://mahasiswa.onrender.com/api/v1',
+            'username'       => 'svc_ormawa',
+            'password'       => 'secret',
+            'allow_fallback' => false,
+            'timeout'        => 60,
+        ]);
+
+        $ref = new \ReflectionMethod($svc, 'createClient');
+        $ref->setAccessible(true);
+        $client = $ref->invoke($svc);
+
+        $this->assertInstanceOf(CURLRequest::class, $client);
+    }
+
     public function testDocsEndpointsServeSwaggerUiAndOpenApiSpec(): void
     {
         $resHtml = $this->get('/docs');

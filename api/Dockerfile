@@ -1,13 +1,15 @@
 FROM php:8.2-apache
 
-# Install dependensi sistem & ekstensi PHP yang dibutuhkan CI4 + PostgreSQL Neon
+# Install dependensi sistem & ekstensi PHP yang dibutuhkan CI4 + PostgreSQL Neon + HTTPS outbound
 RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates \
         git \
         unzip \
         libpq-dev \
         libicu-dev \
         libonig-dev \
         libcurl4-openssl-dev \
+    && update-ca-certificates \
     && docker-php-ext-install -j"$(nproc)" pgsql pdo_pgsql intl \
     && php -m | grep -qi '^pgsql$' \
     && php -m | grep -qi '^pdo_pgsql$' \
