@@ -7,13 +7,21 @@ class StatusBadge extends StatelessWidget {
     super.key,
     required this.label,
     required this.color,
+    this.backgroundColor,
+    this.borderColor,
     this.icon,
+    this.showDot = false,
+    this.monospace = false,
     this.onDark = false,
   });
 
   final String label;
   final Color color;
+  final Color? backgroundColor;
+  final Color? borderColor;
   final IconData? icon;
+  final bool showDot;
+  final bool monospace;
   final bool onDark;
 
   factory StatusBadge.status(String status) {
@@ -21,22 +29,30 @@ class StatusBadge extends StatelessWidget {
     return switch (normalized) {
       'aktif' => const StatusBadge(
           label: 'Aktif',
-          color: Color(0xFF0F766E),
-          icon: Icons.check_circle_outline,
+          color: AppTheme.emerald700,
+          backgroundColor: AppTheme.emerald50,
+          borderColor: AppTheme.emerald200,
+          showDot: true,
         ),
       'nonaktif' => const StatusBadge(
           label: 'Nonaktif',
-          color: Color(0xFFB45309),
-          icon: Icons.pause_circle_outline,
+          color: AppTheme.amber700,
+          backgroundColor: AppTheme.amber50,
+          borderColor: AppTheme.amber200,
+          showDot: true,
         ),
       'keluar' => const StatusBadge(
           label: 'Keluar',
-          color: Color(0xFFB91C1C),
-          icon: Icons.exit_to_app,
+          color: AppTheme.rose700,
+          backgroundColor: AppTheme.rose50,
+          borderColor: AppTheme.rose200,
+          showDot: true,
         ),
       _ => StatusBadge(
           label: status,
-          color: const Color(0xFF475569),
+          color: AppTheme.slate600,
+          backgroundColor: AppTheme.slate100,
+          borderColor: AppTheme.cardBorder,
         ),
     };
   }
@@ -45,33 +61,42 @@ class StatusBadge extends StatelessWidget {
     final isLpm = jenis.toUpperCase() == 'LPM';
     return StatusBadge(
       label: jenis.toUpperCase(),
-      color: isLpm ? const Color(0xFF0369A1) : AppTheme.primary,
+      color: isLpm ? AppTheme.indigo800 : AppTheme.brand800,
+      backgroundColor: isLpm ? AppTheme.indigo100 : AppTheme.brand100,
+      borderColor: Colors.transparent,
     );
   }
 
   factory StatusBadge.role(String role, {bool onDark = false}) {
     return switch (role.toLowerCase()) {
       'admin' => StatusBadge(
-          label: 'Admin',
-          color: onDark ? const Color(0xFFFCA5A5) : const Color(0xFF991B1B),
-          icon: Icons.admin_panel_settings_outlined,
+          label: 'Administrator',
+          color: onDark ? AppTheme.brand100 : AppTheme.brand800,
+          backgroundColor:
+              onDark ? Colors.white.withValues(alpha: 0.12) : AppTheme.brand100,
+          borderColor: Colors.transparent,
           onDark: onDark,
         ),
       'pengurus' => StatusBadge(
-          label: 'Pengurus',
-          color: onDark ? AppTheme.accentGlow : AppTheme.primary,
-          icon: Icons.manage_accounts_outlined,
+          label: 'Pengurus UKM',
+          color: onDark ? const Color(0xFFC7D2FE) : AppTheme.indigo800,
+          backgroundColor: onDark
+              ? Colors.white.withValues(alpha: 0.12)
+              : AppTheme.indigo100,
+          borderColor: Colors.transparent,
           onDark: onDark,
         ),
       'mahasiswa' => StatusBadge(
           label: 'Mahasiswa',
-          color: onDark ? const Color(0xFF7DD3FC) : const Color(0xFF0369A1),
-          icon: Icons.school_outlined,
+          color: onDark ? const Color(0xFFBAE6FD) : AppTheme.sky900,
+          backgroundColor:
+              onDark ? Colors.white.withValues(alpha: 0.12) : AppTheme.sky50,
+          borderColor: onDark ? Colors.transparent : AppTheme.sky200,
           onDark: onDark,
         ),
       _ => StatusBadge(
           label: role,
-          color: onDark ? Colors.white70 : const Color(0xFF475569),
+          color: onDark ? Colors.white70 : AppTheme.slate600,
           onDark: onDark,
         ),
     };
@@ -80,39 +105,56 @@ class StatusBadge extends StatelessWidget {
   factory StatusBadge.version(int version) {
     return StatusBadge(
       label: 'v$version',
-      color: const Color(0xFF475569),
-      icon: Icons.history,
+      color: AppTheme.amber800,
+      backgroundColor: AppTheme.amber50,
+      borderColor: AppTheme.amber200,
+      icon: Icons.commit_rounded,
+      monospace: true,
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final bg = backgroundColor ??
+        (onDark
+            ? Colors.white.withValues(alpha: 0.10)
+            : color.withValues(alpha: 0.10));
+    final border = borderColor ??
+        (onDark
+            ? color.withValues(alpha: 0.35)
+            : color.withValues(alpha: 0.25));
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 8.5, vertical: 3.5),
       decoration: BoxDecoration(
-        color: onDark
-            ? Colors.white.withValues(alpha: 0.08)
-            : color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: onDark
-              ? color.withValues(alpha: 0.45)
-              : color.withValues(alpha: 0.26),
-        ),
+        color: bg,
+        borderRadius: BorderRadius.circular(showDot ? 20 : 7),
+        border: Border.all(color: border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (icon != null) ...[
-            Icon(icon, size: 13, color: color),
+          if (showDot) ...[
+            Container(
+              width: 6,
+              height: 6,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: color,
+              ),
+            ),
+            const SizedBox(width: 5),
+          ] else if (icon != null) ...[
+            Icon(icon, size: 12.5, color: color),
             const SizedBox(width: 4),
           ],
           Text(
             label,
             style: TextStyle(
               color: color,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+              fontFamily: monospace ? 'monospace' : null,
             ),
           ),
         ],

@@ -22,11 +22,13 @@ void main() {
         'status': 'aktif',
         'nama_kategori': 'Teknologi',
         'version': '3',
-        'jumlah_anggota': '24',
+        'jumlah_anggota_aktif': '24',
+        'jumlah_pengurus': '6',
       });
       expect(ukm.idUkm, 5);
       expect(ukm.version, 3);
       expect(ukm.jumlahAnggota, 24);
+      expect(ukm.jumlahPengurus, 6);
       expect(ukm.namaKategori, 'Teknologi');
 
       final anggota = AnggotaModel.fromJson({
@@ -80,10 +82,14 @@ void main() {
       expect(mahasiswa.canManageUkm(3), isFalse);
     });
 
-    test('ApiConfig normalizes trailing slash', () {
+    test('ApiConfig normalizes trailing slash and builds swagger URL', () {
       expect(
         ApiConfig.normalizeBaseUrl('http://192.168.100.20:8080/api/v1/'),
         'http://192.168.100.20:8080/api/v1',
+      );
+      expect(
+        ApiConfig.swaggerUrlFrom(ApiConfig.renderOnlineUrl),
+        'https://mdcs-kelompok1-api-ormawa.onrender.com/docs/index.html',
       );
     });
   });
@@ -105,12 +111,12 @@ void main() {
     await tester.tap(find.text('Ubah'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Pengaturan Server API'), findsOneWidget);
-    expect(find.text('Emulator Android'), findsOneWidget);
-    expect(find.text('Server LAN Tim (HP Fisik)'), findsOneWidget);
+    expect(find.text('Konfigurasi Server Web API'), findsOneWidget);
+    expect(find.text('Render Online (Default)'), findsOneWidget);
+    expect(find.text('Emulator Android (Lokal)'), findsOneWidget);
 
     await tester.tap(find.text('Batal'));
     await tester.pumpAndSettle();
-    expect(find.text('Pengaturan Server API'), findsNothing);
+    expect(find.text('Konfigurasi Server Web API'), findsNothing);
   });
 }

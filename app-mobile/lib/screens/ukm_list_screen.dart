@@ -20,10 +20,12 @@ class UkmListScreen extends StatefulWidget {
     super.key,
     required this.authService,
     required this.repository,
+    this.onOpenDrawer,
   });
 
   final AuthService authService;
   final OrmawaRepository repository;
+  final VoidCallback? onOpenDrawer;
 
   @override
   State<UkmListScreen> createState() => _UkmListScreenState();
@@ -46,6 +48,11 @@ class _UkmListScreenState extends State<UkmListScreen> {
 
   bool _loading = true;
   ApiException? _error;
+
+  bool get _hasActiveFilters =>
+      _searchController.text.trim().isNotEmpty ||
+      _selectedJenis != null ||
+      _selectedStatus != null;
 
   @override
   void initState() {
@@ -98,6 +105,15 @@ class _UkmListScreenState extends State<UkmListScreen> {
     });
   }
 
+  void _resetFilters() {
+    _searchController.clear();
+    setState(() {
+      _selectedJenis = null;
+      _selectedStatus = null;
+    });
+    _loadData(targetPage: 1);
+  }
+
   Future<void> _openCreateUkm() async {
     final outcome = await showUkmFormDialog(
       context,
@@ -107,6 +123,40 @@ class _UkmListScreenState extends State<UkmListScreen> {
     if (outcome == FormDialogResult.saved && mounted) {
       showSuccessSnackBar(context, 'UKM / LPM berhasil ditambahkan.');
       _loadData(targetPage: 1);
+    }
+  }
+
+  Future<void> _deleteUkm(UkmModel ukm) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Hapus Organisasi?'),
+        content: Text(
+          'Anda akan menghapus "${ukm.namaUkm}". Jika masih memiliki anggota atau divisi aktif, API akan menolak penghapusan dengan kode 409 Conflict.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.rose600),
+            child: const Text('Ya, Hapus UKM'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    try {
+      final msg = await widget.repository.deleteUkm(ukm.idUkm);
+      if (!mounted) return;
+      showSuccessSnackBar(context, msg);
+      _loadData();
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      showErrorSnackBar(context, e);
     }
   }
 
@@ -130,325 +180,457 @@ class _UkmListScreenState extends State<UkmListScreen> {
   Widget build(BuildContext context) {
     final user = widget.authService.user;
     final isAdmin = user?.isAdmin ?? false;
+    final isPengurus = user?.isPengurus ?? false;
 
     return Scaffold(
-      floatingActionButton: isAdmin
-          ? FloatingActionButton.extended(
-              onPressed: _openCreateUkm,
-              icon: const Icon(Icons.add),
-              label: const Text('Tambah UKM'),
-            )
-          : null,
-      body: Column(
-        children: [
-          // Dark Midnight-Teal Brand Header matching App Web
-          Container(
-            decoration: const BoxDecoration(
-              gradient: AppTheme.heroGradient,
-            ),
-            child: SafeArea(
-              bottom: false,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-                child: Row(
-                  children: [
-                    const BrandLogoBadge(size: 38, iconSize: 20),
-                    const SizedBox(width: 12),
-                    const Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Ormawa TRPL Polmed',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 16.5,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: -0.2,
-                            ),
-                          ),
-                          SizedBox(height: 2),
-                          Text(
-                            'Daftar UKM & LPM · App Mobile',
-                            style: TextStyle(
-                              color: AppTheme.textMuted,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    if (user != null) StatusBadge.role(user.role, onDark: true),
-                  ],
-                ),
+      appBar: AppBar(
+        leading: widget.onOpenDrawer != null
+            ? IconButton(
+                tooltip: 'Buka menu',
+                onPressed: widget.onOpenDrawer,
+                icon: const Icon(Icons.menu),
+              )
+            : null,
+        title: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Data UKM & LPM'),
+            Text(
+              'Kelola daftar organisasi melalui /api/v1/ukm',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w400,
+                color: AppTheme.textSecondary,
               ),
-            ),
-          ),
-          // Search & Filter bar
-          Container(
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                TextField(
-                  controller: _searchController,
-                  onChanged: _onSearchChanged,
-                  decoration: InputDecoration(
-                    hintText: 'Cari nama UKM atau LPM...',
-                    prefixIcon: const Icon(
-                      Icons.search,
-                      color: AppTheme.textMuted,
-                    ),
-                    suffixIcon: _searchController.text.isNotEmpty
-                        ? IconButton(
-                            onPressed: () {
-                              _searchController.clear();
-                              _loadData(targetPage: 1);
-                            },
-                            icon: const Icon(Icons.clear),
-                          )
-                        : null,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      _FilterChipItem(
-                        label: 'Semua Jenis',
-                        selected: _selectedJenis == null,
-                        onSelected: () {
-                          setState(() => _selectedJenis = null);
-                          _loadData(targetPage: 1);
-                        },
-                      ),
-                      const SizedBox(width: 6),
-                      _FilterChipItem(
-                        label: 'UKM',
-                        selected: _selectedJenis == 'UKM',
-                        onSelected: () {
-                          setState(() => _selectedJenis = 'UKM');
-                          _loadData(targetPage: 1);
-                        },
-                      ),
-                      const SizedBox(width: 6),
-                      _FilterChipItem(
-                        label: 'LPM',
-                        selected: _selectedJenis == 'LPM',
-                        onSelected: () {
-                          setState(() => _selectedJenis = 'LPM');
-                          _loadData(targetPage: 1);
-                        },
-                      ),
-                      const SizedBox(width: 14),
-                      _FilterChipItem(
-                        label: 'Aktif',
-                        selected: _selectedStatus == 'aktif',
-                        onSelected: () {
-                          setState(() {
-                            _selectedStatus =
-                                _selectedStatus == 'aktif' ? null : 'aktif';
-                          });
-                          _loadData(targetPage: 1);
-                        },
-                      ),
-                      const SizedBox(width: 6),
-                      _FilterChipItem(
-                        label: 'Nonaktif',
-                        selected: _selectedStatus == 'nonaktif',
-                        onSelected: () {
-                          setState(() {
-                            _selectedStatus = _selectedStatus == 'nonaktif'
-                                ? null
-                                : 'nonaktif';
-                          });
-                          _loadData(targetPage: 1);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: 1, color: AppTheme.cardBorder),
-          Expanded(
-            child: _buildBody(user?.idUkm),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBody(int? managedUkmId) {
-    if (_loading && _items.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (_error != null && _items.isEmpty) {
-      return ApiErrorView(
-        message: _error!.message,
-        statusCode: _error!.statusCode,
-        onRetry: _loadData,
-      );
-    }
-
-    if (_items.isEmpty) {
-      return RefreshIndicator(
-        onRefresh: () => _loadData(targetPage: 1),
-        child: ListView(
-          children: const [
-            SizedBox(height: 90),
-            Icon(Icons.inbox_outlined, size: 52, color: AppTheme.textMuted),
-            SizedBox(height: 12),
-            Text(
-              'Tidak ada UKM / LPM yang cocok',
-              textAlign: TextAlign.center,
-              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-            ),
-            SizedBox(height: 4),
-            Text(
-              'Coba ubah kata kunci pencarian atau filter.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppTheme.textSecondary, fontSize: 13),
             ),
           ],
         ),
-      );
-    }
-
-    return RefreshIndicator(
-      onRefresh: () => _loadData(),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 14, 16, 92),
-        children: [
-          if (_loading) const LinearProgressIndicator(),
-          ..._items.map((ukm) {
-            final isManagedByMe =
-                managedUkmId != null && managedUkmId == ukm.idUkm;
-            return Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: isManagedByMe
-                        ? AppTheme.primary.withValues(alpha: 0.45)
-                        : AppTheme.cardBorder,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppTheme.textPrimary.withValues(alpha: 0.03),
-                      blurRadius: 12,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: InkWell(
-                  onTap: () => _openDetail(ukm),
-                  child: Padding(
-                    padding: const EdgeInsets.all(15),
-                    child: Column(
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: OutlinedButton.icon(
+              onPressed: _loading ? null : () => _loadData(),
+              icon: const Icon(Icons.refresh, size: 15),
+              label: const Text('Muat Ulang', style: TextStyle(fontSize: 12)),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 34),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+              ),
+            ),
+          ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => _loadData(),
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+          children: [
+            // Toolbar Pencarian, Filter & Tombol Tambah (matching ukm/index.php)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(15),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Text(
-                                ukm.namaUkm,
-                                style: const TextStyle(
-                                  fontSize: 15.5,
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Filter & Pencarian Organisasi',
+                                style: TextStyle(
+                                  fontSize: 14,
                                   fontWeight: FontWeight.w700,
                                   color: AppTheme.textPrimary,
                                 ),
                               ),
-                            ),
-                            const SizedBox(width: 8),
-                            const Icon(
-                              Icons.chevron_right,
-                              color: AppTheme.textMuted,
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            StatusBadge.jenis(ukm.jenis),
-                            StatusBadge.status(ukm.status),
-                            if (ukm.namaKategori != null)
-                              StatusBadge(
-                                label: ukm.namaKategori!,
-                                color: const Color(0xFF334155),
-                                icon: Icons.category_outlined,
+                              const SizedBox(height: 2),
+                              Text(
+                                'Total ditemukan: ${_meta.total} organisasi',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.textSecondary,
+                                ),
                               ),
-                            if (isManagedByMe)
-                              const StatusBadge(
-                                label: 'UKM Anda',
-                                color: AppTheme.primary,
-                                icon: Icons.star_outline,
-                              ),
-                          ],
-                        ),
-                        if (ukm.deskripsi != null &&
-                            ukm.deskripsi!.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            ukm.deskripsi!,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: Color(0xFF475569),
-                            ),
-                          ),
-                        ],
-                        if (ukm.jumlahAnggota != null ||
-                            ukm.jumlahDivisi != null ||
-                            ukm.jumlahKegiatan != null) ...[
-                          const SizedBox(height: 10),
-                          Wrap(
-                            spacing: 14,
-                            runSpacing: 6,
-                            children: [
-                              if (ukm.jumlahAnggota != null)
-                                _StatChip(
-                                  icon: Icons.people_outline,
-                                  label: '${ukm.jumlahAnggota} anggota',
-                                ),
-                              if (ukm.jumlahDivisi != null)
-                                _StatChip(
-                                  icon: Icons.account_tree_outlined,
-                                  label: '${ukm.jumlahDivisi} divisi',
-                                ),
-                              if (ukm.jumlahKegiatan != null)
-                                _StatChip(
-                                  icon: Icons.event_note_outlined,
-                                  label: '${ukm.jumlahKegiatan} kegiatan',
-                                ),
                             ],
                           ),
-                        ],
+                        ),
+                        if (isAdmin)
+                          FilledButton.icon(
+                            onPressed: _openCreateUkm,
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 38),
+                              padding:
+                                  const EdgeInsets.symmetric(horizontal: 12),
+                            ),
+                            icon: const Icon(Icons.add, size: 16),
+                            label: const Text(
+                              'Tambah UKM',
+                              style: TextStyle(fontSize: 12),
+                            ),
+                          ),
                       ],
                     ),
-                  ),
+                    if (!isAdmin) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 11,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: isPengurus ? AppTheme.indigo50 : AppTheme.sky50,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isPengurus
+                                ? AppTheme.indigo100
+                                : AppTheme.sky200,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.info_outline,
+                              size: 15,
+                              color: isPengurus
+                                  ? AppTheme.indigo700
+                                  : AppTheme.sky600,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                isPengurus
+                                    ? 'Mode Pengurus: Anda dapat mengelola UKM milik Anda.'
+                                    : 'Mode Mahasiswa: Jelajah UKM, kegiatan & kelola keanggotaan Anda.',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: isPengurus
+                                      ? AppTheme.indigo800
+                                      : AppTheme.sky900,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: _searchController,
+                      onChanged: _onSearchChanged,
+                      decoration: InputDecoration(
+                        hintText: 'Cari nama UKM / LPM...',
+                        prefixIcon: const Icon(
+                          Icons.search,
+                          size: 20,
+                          color: AppTheme.textMuted,
+                        ),
+                        suffixIcon: _searchController.text.isNotEmpty
+                            ? IconButton(
+                                onPressed: () {
+                                  _searchController.clear();
+                                  _loadData(targetPage: 1);
+                                },
+                                icon: const Icon(Icons.clear, size: 18),
+                              )
+                            : null,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _FilterChipItem(
+                            label: 'Semua Jenis',
+                            selected: _selectedJenis == null,
+                            onSelected: () {
+                              setState(() => _selectedJenis = null);
+                              _loadData(targetPage: 1);
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          _FilterChipItem(
+                            label: 'UKM',
+                            selected: _selectedJenis == 'UKM',
+                            onSelected: () {
+                              setState(() => _selectedJenis = 'UKM');
+                              _loadData(targetPage: 1);
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          _FilterChipItem(
+                            label: 'LPM',
+                            selected: _selectedJenis == 'LPM',
+                            onSelected: () {
+                              setState(() => _selectedJenis = 'LPM');
+                              _loadData(targetPage: 1);
+                            },
+                          ),
+                          const SizedBox(width: 12),
+                          _FilterChipItem(
+                            label: 'Aktif',
+                            selected: _selectedStatus == 'aktif',
+                            onSelected: () {
+                              setState(() {
+                                _selectedStatus = _selectedStatus == 'aktif'
+                                    ? null
+                                    : 'aktif';
+                              });
+                              _loadData(targetPage: 1);
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          _FilterChipItem(
+                            label: 'Nonaktif',
+                            selected: _selectedStatus == 'nonaktif',
+                            onSelected: () {
+                              setState(() {
+                                _selectedStatus = _selectedStatus == 'nonaktif'
+                                    ? null
+                                    : 'nonaktif';
+                              });
+                              _loadData(targetPage: 1);
+                            },
+                          ),
+                          if (_hasActiveFilters) ...[
+                            const SizedBox(width: 10),
+                            TextButton(
+                              onPressed: _resetFilters,
+                              style: TextButton.styleFrom(
+                                foregroundColor: AppTheme.slate600,
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              child: const Text('Reset'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            );
-          }),
-          const SizedBox(height: 4),
-          PaginationBar(
-            meta: _meta,
-            isLoading: _loading,
-            onPageChanged: (newPage) => _loadData(targetPage: newPage),
-          ),
-        ],
+            ),
+            const SizedBox(height: 14),
+            if (_loading && _items.isEmpty)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 64),
+                child: Center(child: CircularProgressIndicator()),
+              )
+            else if (_error != null && _items.isEmpty)
+              ApiErrorView(
+                message: _error!.message,
+                statusCode: _error!.statusCode,
+                onRetry: _loadData,
+              )
+            else if (_items.isEmpty)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 42,
+                    horizontal: 20,
+                  ),
+                  child: Column(
+                    children: const [
+                      Icon(
+                        Icons.search_off_rounded,
+                        size: 42,
+                        color: AppTheme.textMuted,
+                      ),
+                      SizedBox(height: 10),
+                      Text(
+                        'Tidak ada organisasi ditemukan',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: AppTheme.slate700,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Coba ubah kata kunci pencarian atau filter Anda.',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else ...[
+              if (_loading) ...[
+                const LinearProgressIndicator(),
+                const SizedBox(height: 10),
+              ],
+              ..._items.map((ukm) {
+                final isMine =
+                    user?.idUkm != null && user!.idUkm == ukm.idUkm;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Card(
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => _openDetail(ukm),
+                      child: Padding(
+                        padding: const EdgeInsets.all(15),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                StatusBadge.jenis(ukm.jenis),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Wrap(
+                                        spacing: 6,
+                                        runSpacing: 4,
+                                        crossAxisAlignment:
+                                            WrapCrossAlignment.center,
+                                        children: [
+                                          Text(
+                                            ukm.namaUkm,
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w700,
+                                              color: AppTheme.textPrimary,
+                                            ),
+                                          ),
+                                          if (isMine)
+                                            const StatusBadge(
+                                              label: 'UKM Anda',
+                                              color: AppTheme.amber800,
+                                              backgroundColor:
+                                                  AppTheme.amber100,
+                                              borderColor: Colors.transparent,
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        'ID #${ukm.idUkm}${ukm.namaKategori != null ? ' · ${ukm.namaKategori}' : ''}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontFamily: 'monospace',
+                                          color: AppTheme.textMuted,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                StatusBadge.status(ukm.status),
+                              ],
+                            ),
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTheme.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(color: AppTheme.slate100),
+                              ),
+                              child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceAround,
+                                children: [
+                                  _MetricCell(
+                                    label: 'Anggota',
+                                    value: '${ukm.jumlahAnggota ?? 0}',
+                                    highlight: true,
+                                  ),
+                                  _MetricCell(
+                                    label: 'Pengurus',
+                                    value: '${ukm.jumlahPengurus ?? 0}',
+                                  ),
+                                  _MetricCell(
+                                    label: 'Divisi',
+                                    value: '${ukm.jumlahDivisi ?? 0}',
+                                  ),
+                                  _MetricCell(
+                                    label: 'Kegiatan',
+                                    value: '${ukm.jumlahKegiatan ?? 0}',
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                InkWell(
+                                  borderRadius: BorderRadius.circular(8),
+                                  onTap: () => _openDetail(ukm),
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 7,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.brand50,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Icon(
+                                          Icons.visibility_outlined,
+                                          size: 15,
+                                          color: AppTheme.brand700,
+                                        ),
+                                        SizedBox(width: 6),
+                                        Text(
+                                          'Kelola / Detail',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppTheme.brand700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                if (isAdmin) ...[
+                                  const SizedBox(width: 6),
+                                  IconButton(
+                                    tooltip: 'Hapus UKM',
+                                    onPressed: () => _deleteUkm(ukm),
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                      size: 19,
+                                      color: AppTheme.rose600,
+                                    ),
+                                    visualDensity: VisualDensity.compact,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }),
+              PaginationBar(
+                meta: _meta,
+                isLoading: _loading,
+                onPageChanged: (newPage) => _loadData(targetPage: newPage),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -476,28 +658,35 @@ class _FilterChipItem extends StatelessWidget {
   }
 }
 
-class _StatChip extends StatelessWidget {
-  const _StatChip({
-    required this.icon,
+class _MetricCell extends StatelessWidget {
+  const _MetricCell({
     required this.label,
+    required this.value,
+    this.highlight = false,
   });
 
-  final IconData icon;
   final String label;
+  final String value;
+  final bool highlight;
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Column(
       children: [
-        Icon(icon, size: 15, color: AppTheme.primary),
-        const SizedBox(width: 4),
+        Text(
+          value,
+          style: TextStyle(
+            fontSize: 13.5,
+            fontFamily: 'monospace',
+            fontWeight: FontWeight.w800,
+            color: highlight ? AppTheme.textPrimary : AppTheme.slate600,
+          ),
+        ),
         Text(
           label,
           style: const TextStyle(
-            fontSize: 12,
-            color: Color(0xFF475569),
-            fontWeight: FontWeight.w500,
+            fontSize: 10.5,
+            color: AppTheme.textSecondary,
           ),
         ),
       ],

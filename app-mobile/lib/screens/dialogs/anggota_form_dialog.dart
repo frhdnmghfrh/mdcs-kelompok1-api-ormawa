@@ -123,7 +123,11 @@ class _AnggotaFormDialogState extends State<_AnggotaFormDialog> {
       if (!mounted) return;
       if (e.isConflict) {
         setState(() => _submitting = false);
-        final shouldReload = await showConflictReloadDialog(context, error: e);
+        final shouldReload = await showConflictReloadDialog(
+          context,
+          error: e,
+          sentVersion: widget.anggota.version,
+        );
         if (shouldReload && mounted) {
           Navigator.of(context).pop(FormDialogResult.reloadNeeded);
         }

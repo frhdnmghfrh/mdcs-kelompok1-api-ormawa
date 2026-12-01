@@ -11,6 +11,7 @@ class UkmModel {
     this.deskripsi,
     this.version = 1,
     this.jumlahAnggota,
+    this.jumlahPengurus,
     this.jumlahDivisi,
     this.jumlahKegiatan,
   });
@@ -24,6 +25,7 @@ class UkmModel {
   final String? deskripsi;
   final int version;
   final int? jumlahAnggota;
+  final int? jumlahPengurus;
   final int? jumlahDivisi;
   final int? jumlahKegiatan;
 
@@ -45,6 +47,9 @@ class UkmModel {
             json['total_anggota'] ??
             json['anggota_aktif'] ??
             json['jml_anggota'],
+      ),
+      jumlahPengurus: parseNullableInt(
+        json['jumlah_pengurus'] ?? json['total_pengurus'],
       ),
       jumlahDivisi: parseNullableInt(
         json['jumlah_divisi'] ?? json['total_divisi'] ?? json['jml_divisi'],

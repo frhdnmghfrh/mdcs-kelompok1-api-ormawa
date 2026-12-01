@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/app_theme.dart';
 import '../models/pagination_meta.dart';
 
 class PaginationBar extends StatelessWidget {
@@ -23,36 +24,42 @@ class PaginationBar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFFE3E8F2)),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.cardBorder),
       ),
       child: Row(
         children: [
-          Text(
-            'Hal ${meta.page} / $totalPages • ${meta.total} data',
-            style: const TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
-              color: Color(0xFF475569),
+          Expanded(
+            child: Text(
+              'Hal ${meta.page} / $totalPages (${meta.total} total)',
+              style: const TextStyle(
+                fontSize: 12,
+                fontFamily: 'monospace',
+                fontWeight: FontWeight.w600,
+                color: AppTheme.slate600,
+              ),
             ),
           ),
-          const Spacer(),
-          IconButton.outlined(
-            tooltip: 'Halaman sebelumnya',
+          OutlinedButton(
             onPressed: !isLoading && meta.hasPrev
                 ? () => onPageChanged(meta.page - 1)
                 : null,
-            icon: const Icon(Icons.chevron_left, size: 20),
-            visualDensity: VisualDensity.compact,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+            ),
+            child: const Text('← Prev', style: TextStyle(fontSize: 12)),
           ),
           const SizedBox(width: 6),
-          IconButton.outlined(
-            tooltip: 'Halaman berikutnya',
+          OutlinedButton(
             onPressed: !isLoading && meta.hasNext
                 ? () => onPageChanged(meta.page + 1)
                 : null,
-            icon: const Icon(Icons.chevron_right, size: 20),
-            visualDensity: VisualDensity.compact,
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(0, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+            ),
+            child: const Text('Next →', style: TextStyle(fontSize: 12)),
           ),
         ],
       ),

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import 'api_config.dart';
@@ -18,6 +20,20 @@ class ApiEnvelope {
   final Map<String, dynamic>? meta;
 }
 
+class RawApiResult {
+  const RawApiResult({
+    required this.statusCode,
+    required this.elapsedMs,
+    required this.bodyText,
+    required this.requestUrl,
+  });
+
+  final int? statusCode;
+  final int elapsedMs;
+  final String bodyText;
+  final String requestUrl;
+}
+
 class ApiClient {
   ApiClient({
     required String baseUrl,
@@ -26,9 +42,10 @@ class ApiClient {
   }) : _dio = Dio(
           BaseOptions(
             baseUrl: ApiConfig.normalizeBaseUrl(baseUrl),
-            connectTimeout: const Duration(seconds: 12),
-            receiveTimeout: const Duration(seconds: 15),
-            sendTimeout: const Duration(seconds: 15),
+            // 75s timeout to comfortably support Render free-tier cold start (~50s)
+            connectTimeout: const Duration(seconds: 75),
+            receiveTimeout: const Duration(seconds: 75),
+            sendTimeout: const Duration(seconds: 75),
             headers: const {
               'Accept': 'application/json',
               'Content-Type': 'application/json',
@@ -47,7 +64,9 @@ class ApiClient {
         onError: (error, handler) {
           final statusCode = error.response?.statusCode;
           final isLoginCall = error.requestOptions.path.contains('/auth/login');
-          if (statusCode == 401 && !isLoginCall) {
+          final isSwaggerProbe =
+              error.requestOptions.extra['skipAuthLogout'] == true;
+          if (statusCode == 401 && !isLoginCall && !isSwaggerProbe) {
             onUnauthorized?.call();
           }
           handler.next(error);
@@ -104,6 +123,64 @@ class ApiClient {
     );
   }
 
+  /// Executes an arbitrary request for the in-app Swagger API Explorer without logging out on 401.
+  Future<RawApiResult> executeRaw({
+    required String method,
+    required String path,
+    bool useRootUrl = false,
+    dynamic data,
+  }) async {
+    final watch = Stopwatch()..start();
+    final targetUrl = useRootUrl
+        ? '${ApiConfig.rootUrlFrom(_dio.options.baseUrl)}$path'
+        : '${_dio.options.baseUrl}$path';
+
+    try {
+      final response = await _dio.request<dynamic>(
+        targetUrl,
+        data: data,
+        options: Options(
+          method: method.toUpperCase(),
+          validateStatus: (_) => true,
+          extra: const {'skipAuthLogout': true},
+        ),
+      );
+      watch.stop();
+      return RawApiResult(
+        statusCode: response.statusCode,
+        elapsedMs: watch.elapsedMilliseconds,
+        bodyText: _prettyBody(response.data),
+        requestUrl: targetUrl,
+      );
+    } on DioException catch (e) {
+      watch.stop();
+      final mapped = _mapDioError(e);
+      return RawApiResult(
+        statusCode: e.response?.statusCode,
+        elapsedMs: watch.elapsedMilliseconds,
+        bodyText: e.response != null
+            ? _prettyBody(e.response!.data)
+            : mapped.message,
+        requestUrl: targetUrl,
+      );
+    }
+  }
+
+  String _prettyBody(dynamic raw) {
+    if (raw == null) return '(empty body)';
+    if (raw is Map || raw is List) {
+      return const JsonEncoder.withIndent('  ').convert(raw);
+    }
+    final text = raw.toString();
+    if (text.trim().isEmpty) return '(empty body)';
+    try {
+      final decoded = jsonDecode(text);
+      return const JsonEncoder.withIndent('  ').convert(decoded);
+    } catch (_) {
+      return text;
+    }
+  }
+
   Map<String, dynamic>? _cleanQuery(Map<String, dynamic>? raw) {
     if (raw == null) return null;
     final cleaned = <String, dynamic>{};
@@ -145,7 +222,7 @@ class ApiClient {
         DioExceptionType.connectionTimeout ||
         DioExceptionType.sendTimeout ||
         DioExceptionType.receiveTimeout =>
-          'Koneksi ke server API timeout. Pastikan server menyala dan Base URL sudah benar.',
+          'Koneksi ke server API timeout. Jika memakai Render gratis, server mungkin baru bangun (~50 dtk) — coba sekali lagi.',
         DioExceptionType.connectionError =>
           'Tidak dapat terhubung ke server API (${_dio.options.baseUrl}). Periksa WiFi/IP server.',
         _ => 'Gagal terhubung ke server API. Periksa koneksi jaringan Anda.',

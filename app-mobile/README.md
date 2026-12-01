@@ -20,8 +20,9 @@ Aplikasi client mobile berbasis **Flutter** untuk Proyek Akhir **Manajemen Datab
   - Setiap `PUT` (UKM, Kegiatan, Anggota) dan `DELETE /anggota/{id}` otomatis mengirim `version` dari `GET` terakhir.
   - Jika terjadi konflik `409`, aplikasi menampilkan dialog konflik beserta `version_sekarang` dan tombol **Muat Ulang Data**.
 - **Pengaturan Server API Dinamis**
-  - Dapat mengganti Base URL langsung dari halaman Login maupun Profil tanpa rebuild aplikasi:
-    - Emulator Android: `http://10.0.2.2:8080/api/v1`
+  - Default langsung terhubung ke server Web API online di Render dan dapat diganti dari halaman Login maupun Sidebar tanpa rebuild:
+    - Render Online (Default): `https://mdcs-kelompok1-api-ormawa.onrender.com/api/v1` *(cold-start paket gratis Render ~50 detik jika tidak diakses >15 menit)*
+    - Emulator Android (Lokal): `http://10.0.2.2:8080/api/v1`
     - HP Fisik (LAN): `http://192.168.100.20:8080/api/v1`
     - Localhost (Web/Desktop): `http://localhost:8080/api/v1`
 

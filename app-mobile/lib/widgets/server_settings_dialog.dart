@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../core/api_config.dart';
+import '../core/app_theme.dart';
 
 Future<String?> showServerSettingsDialog(
   BuildContext context, {
@@ -49,102 +50,217 @@ class _ServerSettingsDialogState extends State<_ServerSettingsDialog> {
     Navigator.of(context).pop(ApiConfig.normalizeBaseUrl(text));
   }
 
+  void _resetDefault() {
+    Navigator.of(context).pop(ApiConfig.defaultBaseUrl);
+  }
+
   @override
   Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Pengaturan Server API'),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Pilih preset alamat Web API atau masukkan URL custom:',
-              style: TextStyle(fontSize: 13, color: Colors.black54),
-            ),
-            const SizedBox(height: 12),
-            ...ApiConfig.presets.map(
-              (preset) => Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(10),
-                  onTap: () {
-                    setState(() {
-                      _controller.text = preset.url;
-                      _errorText = null;
-                    });
-                  },
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: _controller.text.trim() == preset.url
-                            ? Theme.of(context).colorScheme.primary
-                            : const Color(0xFFDCE3EE),
+    return Dialog(
+      backgroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: AppTheme.cardBorder),
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 460),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Header matching layouts/admin.php apiConfigModal
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 12, 14),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Konfigurasi Server Web API',
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              color: AppTheme.textPrimary,
+                            ),
+                          ),
+                          SizedBox(height: 3),
+                          Text(
+                            'Ubah target API tanpa rebuild aplikasi (berguna saat demo LAN/WiFi atau pindah ke Render).',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: AppTheme.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
-                      color: _controller.text.trim() == preset.url
-                          ? Theme.of(context)
-                              .colorScheme
-                              .primary
-                              .withValues(alpha: 0.06)
-                          : Colors.transparent,
                     ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                    IconButton(
+                      tooltip: 'Tutup',
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(
+                        Icons.close,
+                        size: 20,
+                        color: AppTheme.textMuted,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: AppTheme.slate100),
+
+              // Body
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Base URL Web API',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.slate700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _controller,
+                      keyboardType: TextInputType.url,
+                      onChanged: (_) {
+                        if (_errorText != null) {
+                          setState(() => _errorText = null);
+                        } else {
+                          setState(() {});
+                        }
+                      },
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 13,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'https://mdcs-kelompok1-api-ormawa.onrender.com/api/v1',
+                        errorText: _errorText,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: ApiConfig.presets.map((preset) {
+                        final selected = _controller.text.trim() == preset.url;
+                        return InkWell(
+                          borderRadius: BorderRadius.circular(8),
+                          onTap: () {
+                            setState(() {
+                              _controller.text = preset.url;
+                              _errorText = null;
+                            });
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 7,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? AppTheme.brand50
+                                  : AppTheme.slate100,
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: selected
+                                    ? AppTheme.brand600
+                                    : Colors.transparent,
+                              ),
+                            ),
+                            child: Text(
+                              preset.label,
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                fontFamily: 'monospace',
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: selected
+                                    ? AppTheme.brand800
+                                    : AppTheme.slate700,
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: AppTheme.slate100),
+
+              // Footer matching layouts/admin.php apiConfigModal
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 16, 14),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    TextButton(
+                      onPressed: _resetDefault,
+                      style: TextButton.styleFrom(
+                        foregroundColor: AppTheme.slate600,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                      ),
+                      child: const Text(
+                        'Reset Default',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(
-                          preset.label,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
+                        FilledButton(
+                          onPressed: () => Navigator.of(context).pop(),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.slate100,
+                            foregroundColor: AppTheme.slate600,
+                            minimumSize: const Size(0, 38),
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 14),
+                          ),
+                          child: const Text(
+                            'Batal',
+                            style: TextStyle(fontSize: 12.5),
                           ),
                         ),
-                        Text(
-                          preset.url,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: Theme.of(context).colorScheme.primary,
+                        const SizedBox(width: 8),
+                        FilledButton(
+                          onPressed: _save,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: AppTheme.brand700,
+                            foregroundColor: Colors.white,
+                            minimumSize: const Size(0, 38),
+                            padding:
+                                const EdgeInsets.symmetric(horizontal: 14),
                           ),
-                        ),
-                        Text(
-                          preset.subtitle,
-                          style: const TextStyle(
-                            fontSize: 11,
-                            color: Colors.black54,
+                          child: const Text(
+                            'Simpan URL',
+                            style: TextStyle(fontSize: 12.5),
                           ),
                         ),
                       ],
                     ),
-                  ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _controller,
-              keyboardType: TextInputType.url,
-              decoration: InputDecoration(
-                labelText: 'Base URL API',
-                hintText: 'http://192.168.100.20:8080/api/v1',
-                errorText: _errorText,
-                prefixIcon: const Icon(Icons.dns_outlined),
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Batal'),
-        ),
-        FilledButton(
-          onPressed: _save,
-          child: const Text('Simpan'),
-        ),
-      ],
     );
   }
 }

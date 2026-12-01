@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../core/api_exception.dart';
 import '../core/app_theme.dart';
@@ -70,9 +71,11 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.surface,
-      body: LayoutBuilder(
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      value: SystemUiOverlayStyle.light,
+      child: Scaffold(
+        backgroundColor: AppTheme.surface,
+        body: LayoutBuilder(
         builder: (context, constraints) {
           final isWide = constraints.maxWidth >= 860;
           if (isWide) {
@@ -125,10 +128,12 @@ class _LoginScreenState extends State<LoginScreen> {
           );
         },
       ),
+      ),
     );
   }
 
   Widget _buildHeroPanel({required bool isWide}) {
+    final topInset = MediaQuery.paddingOf(context).top;
     return Container(
       decoration: const BoxDecoration(
         gradient: AppTheme.heroGradient,
@@ -148,16 +153,14 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           ),
-          SafeArea(
-            bottom: isWide,
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                isWide ? 42 : 20,
-                isWide ? 36 : 18,
-                isWide ? 42 : 20,
-                isWide ? 28 : 42,
-              ),
-              child: Column(
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              isWide ? 42 : 20,
+              (isWide ? 36 : 20) + topInset,
+              isWide ? 42 : 20,
+              isWide ? 28 : 42,
+            ),
+            child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisAlignment: isWide
                     ? MainAxisAlignment.spaceBetween
@@ -334,7 +337,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ],
               ),
             ),
-          ),
         ],
       ),
     );

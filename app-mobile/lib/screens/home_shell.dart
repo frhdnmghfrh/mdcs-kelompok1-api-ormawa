@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../core/app_theme.dart';
 import '../services/auth_service.dart';
 import '../services/ormawa_repository.dart';
+import '../widgets/app_sidebar_drawer.dart';
+import 'dashboard_screen.dart';
 import 'profile_screen.dart';
+import 'ukm_detail_screen.dart';
 import 'ukm_list_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -21,19 +24,66 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
+  final _scaffoldKey = GlobalKey<ScaffoldState>();
   int _index = 0;
+
+  void _openDrawer() {
+    _scaffoldKey.currentState?.openDrawer();
+  }
+
+  void _openMyUkm() {
+    final managedId = widget.authService.user?.idUkm;
+    if (managedId == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => UkmDetailScreen(
+          ukmId: managedId,
+          authService: widget.authService,
+          repository: widget.repository,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    final user = widget.authService.user;
+    final hasMyUkm = user != null && user.isPengurus && user.idUkm != null;
+
+    final activeKey = switch (_index) {
+      0 => 'dashboard',
+      1 => 'ukm',
+      _ => 'profile',
+    };
+
     final pages = [
+      DashboardScreen(
+        authService: widget.authService,
+        repository: widget.repository,
+        onOpenDrawer: _openDrawer,
+        onNavigateToUkmList: () => setState(() => _index = 1),
+      ),
       UkmListScreen(
         authService: widget.authService,
         repository: widget.repository,
+        onOpenDrawer: _openDrawer,
       ),
-      ProfileScreen(authService: widget.authService),
+      ProfileScreen(
+        authService: widget.authService,
+        onOpenDrawer: _openDrawer,
+      ),
     ];
 
     return Scaffold(
+      key: _scaffoldKey,
+      drawer: AppSidebarDrawer(
+        authService: widget.authService,
+        activeKey: activeKey,
+        onSelectDashboard: () => setState(() => _index = 0),
+        onSelectUkmList: () => setState(() => _index = 1),
+        onSelectProfile: () => setState(() => _index = 2),
+        onSelectMyUkm: hasMyUkm ? _openMyUkm : null,
+      ),
       body: IndexedStack(
         index: _index,
         children: pages,
@@ -47,9 +97,14 @@ class _HomeShellState extends State<HomeShell> {
           onDestinationSelected: (value) => setState(() => _index = value),
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.groups_outlined),
-              selectedIcon: Icon(Icons.groups),
-              label: 'Ormawa',
+              icon: Icon(Icons.dashboard_outlined),
+              selectedIcon: Icon(Icons.dashboard),
+              label: 'Dashboard',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.apartment_outlined),
+              selectedIcon: Icon(Icons.apartment),
+              label: 'Data UKM',
             ),
             NavigationDestination(
               icon: Icon(Icons.person_outline),

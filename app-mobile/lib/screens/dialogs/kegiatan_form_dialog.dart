@@ -157,7 +157,11 @@ class _KegiatanFormDialogState extends State<_KegiatanFormDialog> {
       if (!mounted) return;
       if (e.isConflict) {
         setState(() => _submitting = false);
-        final shouldReload = await showConflictReloadDialog(context, error: e);
+        final shouldReload = await showConflictReloadDialog(
+          context,
+          error: e,
+          sentVersion: widget.existing?.version,
+        );
         if (shouldReload && mounted) {
           Navigator.of(context).pop(FormDialogResult.reloadNeeded);
         }
