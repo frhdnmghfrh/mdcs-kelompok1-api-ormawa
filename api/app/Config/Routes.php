@@ -31,6 +31,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1', 'filter' => '
         // Pengelolaan Akun (khusus admin)
         $routes->get('users', 'Users::index', ['filter' => 'role:admin']);
         $routes->post('users', 'Users::create', ['filter' => 'role:admin']);
+        $routes->put('users/(:num)', 'Users::update/$1', ['filter' => 'role:admin']);
 
         // Data pendukung
         $routes->get('kategori', 'Master::kategori');

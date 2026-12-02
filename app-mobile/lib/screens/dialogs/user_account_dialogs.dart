@@ -642,11 +642,13 @@ Future<void> showCreatedCredentialsDialog(
   );
 }
 
-/// Dialog Detail Akun lengkap di halaman Kelola Pengguna (khusus Admin).
+/// Dialog Detail Akun lengkap di halaman Kelola Pengguna & Detail Ormawa (khusus Admin).
 Future<void> showUserDetailDialog(
   BuildContext context, {
   required UserAccountModel user,
-}) {
+  OrmawaRepository? repository,
+  VoidCallback? onUpdated,
+}) async {
   Future<void> copyValue(String label, String value) async {
     await Clipboard.setData(ClipboardData(text: value));
     if (!context.mounted) return;
@@ -663,7 +665,7 @@ Future<void> showUserDetailDialog(
       ? user.username.substring(0, 2).toUpperCase()
       : user.username.toUpperCase();
 
-  return showDialog<void>(
+  final shouldOpenReset = await showDialog<bool>(
     context: context,
     builder: (dialogContext) => AlertDialog(
       titlePadding: const EdgeInsets.fromLTRB(20, 18, 14, 0),
@@ -792,7 +794,7 @@ Future<void> showUserDetailDialog(
                     ),
                     SizedBox(height: 4),
                     Text(
-                      'Password disimpan sebagai hash satu arah di server sehingga tidak dapat dibaca ulang demi keamanan. Jika mahasiswa lupa password, gunakan fitur "Lupa Password?" di halaman Login.',
+                      'Password disimpan sebagai hash Bcrypt satu arah demi keamanan. Mahasiswa bisa reset mandiri lewat "Lupa Password?" di halaman Login, sedangkan Pengurus/Admin dapat direset langsung lewat tombol Reset Password di bawah.',
                       style: TextStyle(
                         fontSize: 11,
                         color: AppTheme.textMuted,
@@ -916,13 +918,343 @@ Future<void> showUserDetailDialog(
           icon: const Icon(Icons.copy_outlined, size: 16),
           label: const Text('Salin Username'),
         ),
+        if (repository != null)
+          FilledButton.tonalIcon(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            icon: const Icon(Icons.lock_reset_outlined, size: 16),
+            label: const Text('Reset Password'),
+          ),
         FilledButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
+          onPressed: () => Navigator.of(dialogContext).pop(false),
           child: const Text('Tutup'),
         ),
       ],
     ),
   );
+
+  if (shouldOpenReset == true && repository != null && context.mounted) {
+    final outcome = await showResetUserPasswordDialog(
+      context,
+      repository: repository,
+      user: user,
+    );
+    if (outcome != null && context.mounted) {
+      onUpdated?.call();
+      if (outcome.newPlainPassword != null &&
+          outcome.newPlainPassword!.isNotEmpty) {
+        await showCreatedCredentialsDialog(
+          context,
+          result: CreatedCredentialsResult(
+            account: outcome.account,
+            plainPassword: outcome.newPlainPassword!,
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Akun @${outcome.account.username} berhasil diperbarui.',
+            ),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+}
+
+/// Hasil pembaruan akun oleh Admin (PUT /api/v1/users/{id}).
+class UserUpdateOutcome {
+  const UserUpdateOutcome({
+    required this.account,
+    this.newPlainPassword,
+  });
+
+  final UserAccountModel account;
+  final String? newPlainPassword;
+}
+
+/// Dialog khusus Admin untuk mereset password, mengubah username, atau
+/// mengaktifkan/menonaktifkan akun pengurus/mahasiswa/admin.
+Future<UserUpdateOutcome?> showResetUserPasswordDialog(
+  BuildContext context, {
+  required OrmawaRepository repository,
+  required UserAccountModel user,
+}) {
+  return showDialog<UserUpdateOutcome>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => _ResetUserPasswordDialog(
+      repository: repository,
+      user: user,
+    ),
+  );
+}
+
+class _ResetUserPasswordDialog extends StatefulWidget {
+  const _ResetUserPasswordDialog({
+    required this.repository,
+    required this.user,
+  });
+
+  final OrmawaRepository repository;
+  final UserAccountModel user;
+
+  @override
+  State<_ResetUserPasswordDialog> createState() =>
+      _ResetUserPasswordDialogState();
+}
+
+class _ResetUserPasswordDialogState extends State<_ResetUserPasswordDialog> {
+  late final TextEditingController _usernameController;
+  final _passwordController = TextEditingController();
+  late bool _isActive;
+  bool _obscurePassword = false;
+  bool _submitting = false;
+  String? _bannerError;
+  Map<String, String> _fieldErrors = const {};
+
+  @override
+  void initState() {
+    super.initState();
+    _usernameController = TextEditingController(text: widget.user.username);
+    _isActive = widget.user.isActive;
+  }
+
+  @override
+  void dispose() {
+    _usernameController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final nextUsername = _usernameController.text.trim();
+    final nextPassword = _passwordController.text;
+    final errors = <String, String>{};
+
+    if (nextUsername.length < 3) {
+      errors['username'] = 'Username minimal 3 karakter.';
+    } else if (!RegExp(r'^[a-zA-Z0-9._-]+$').hasMatch(nextUsername)) {
+      errors['username'] = 'Hanya huruf, angka, titik, garis bawah, atau strip.';
+    }
+    if (nextPassword.isNotEmpty && nextPassword.length < 6) {
+      errors['password'] = 'Password baru minimal 6 karakter.';
+    }
+    if (errors.isNotEmpty) {
+      setState(() => _fieldErrors = errors);
+      return;
+    }
+
+    final changedUsername = nextUsername != widget.user.username;
+    final changedActive = _isActive != widget.user.isActive;
+    final hasNewPassword = nextPassword.isNotEmpty;
+
+    if (!changedUsername && !changedActive && !hasNewPassword) {
+      setState(() {
+        _bannerError =
+            'Isi Password Baru (atau ubah Username / Status Aktif) terlebih dahulu.';
+      });
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _bannerError = null;
+      _fieldErrors = const {};
+    });
+
+    try {
+      final updated = await widget.repository.updateUser(
+        idUser: widget.user.idUser,
+        username: changedUsername ? nextUsername : null,
+        password: hasNewPassword ? nextPassword : null,
+        isActive: changedActive ? (_isActive ? 1 : 0) : null,
+      );
+      if (!mounted) return;
+      Navigator.of(context).pop(
+        UserUpdateOutcome(
+          account: updated,
+          newPlainPassword: hasNewPassword ? nextPassword : null,
+        ),
+      );
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _bannerError = e.message;
+        _fieldErrors = e.fieldErrors;
+        _submitting = false;
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final user = widget.user;
+    return AlertDialog(
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Reset Password & Edit Akun',
+            style: TextStyle(fontSize: 16.5, fontWeight: FontWeight.w800),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'ID #${user.idUser} · ${user.role.toUpperCase()}${user.namaUkm != null ? ' · ${user.namaUkm}' : ''}',
+            style: const TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              color: AppTheme.brand700,
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (_bannerError != null) ...[
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.rose50,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.rose200),
+                  ),
+                  child: Text(
+                    _bannerError!,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      color: AppTheme.rose700,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              TextField(
+                controller: _usernameController,
+                enabled: !_submitting,
+                decoration: InputDecoration(
+                  labelText: 'Username Akun *',
+                  prefixIcon: const Icon(Icons.person_outline, size: 19),
+                  errorText: _fieldErrors['username'],
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _passwordController,
+                enabled: !_submitting,
+                obscureText: _obscurePassword,
+                decoration: InputDecoration(
+                  labelText: 'Password Baru (kosongkan jika tidak diganti)',
+                  hintText: 'Minimal 6 karakter atau klik ikon dadu',
+                  prefixIcon: const Icon(Icons.lock_reset_outlined, size: 19),
+                  errorText: _fieldErrors['password'],
+                  suffixIcon: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Acak password baru',
+                        onPressed: _submitting
+                            ? null
+                            : () {
+                                _passwordController.text =
+                                    generateQuickPassword(
+                                  prefix: user.namaUkm ?? user.role,
+                                );
+                                setState(() => _obscurePassword = false);
+                              },
+                        icon: const Icon(Icons.casino_outlined, size: 19),
+                      ),
+                      IconButton(
+                        tooltip: _obscurePassword ? 'Tampilkan' : 'Sembunyikan',
+                        onPressed: () => setState(
+                          () => _obscurePassword = !_obscurePassword,
+                        ),
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_outlined
+                              : Icons.visibility_off_outlined,
+                          size: 19,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.surface,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: AppTheme.cardBorder),
+                ),
+                child: SwitchListTile(
+                  value: _isActive,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text(
+                    'Status Akun Aktif',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  subtitle: Text(
+                    _isActive
+                        ? 'Akun dapat digunakan untuk login.'
+                        : 'Akun dinonaktifkan (ditolak saat login).',
+                    style: const TextStyle(fontSize: 11.5),
+                  ),
+                  onChanged: _submitting
+                      ? null
+                      : (val) => setState(() => _isActive = val),
+                ),
+              ),
+              if (_fieldErrors['is_active'] != null) ...[
+                const SizedBox(height: 6),
+                Text(
+                  _fieldErrors['is_active']!,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.rose700,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _submitting ? null : () => Navigator.of(context).pop(),
+          child: const Text('Batal'),
+        ),
+        FilledButton.icon(
+          onPressed: _submitting ? null : _submit,
+          icon: _submitting
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Icon(Icons.save_outlined, size: 17),
+          label: const Text('Simpan Perubahan'),
+        ),
+      ],
+    );
+  }
 }
 
 class _CredentialCopyBox extends StatelessWidget {

@@ -4,6 +4,7 @@ use App\Controllers\Api\V1\Anggota;
 use App\Controllers\Api\V1\Auth;
 use App\Controllers\Api\V1\Jabatan;
 use App\Controllers\Api\V1\Ukm;
+use App\Controllers\Api\V1\Users;
 use App\Libraries\AuthContext;
 use App\Libraries\MahasiswaApiService;
 use CodeIgniter\Cache\Handlers\DummyHandler;
@@ -1563,5 +1564,157 @@ final class OrmawaIntegrationTest extends CIUnitTestCase
         $this->assertSame('2405181082', $okBody['data']['username']);
         $this->assertTrue(password_verify('baru12345', $usersStore[6]['password_hash']));
         $this->assertFalse(password_verify('lama12345', $usersStore[6]['password_hash']));
+    }
+
+    public function testUsersUpdateResetsPasswordAndTogglesActiveStatusForAdmin(): void
+    {
+        $usersStore = [
+            1 => [
+                'id_user'        => 1,
+                'username'       => 'admin',
+                'role'           => 'admin',
+                'id_mahasiswa'   => null,
+                'id_ukm'         => null,
+                'is_active'      => 1,
+                'last_login_at'  => null,
+                'created_at'     => '2026-12-01 00:00:00',
+                'nim'            => null,
+                'nama_mahasiswa' => null,
+                'kelas'          => null,
+                'nama_ukm'       => null,
+                'password_hash'  => password_hash('admin12345', PASSWORD_BCRYPT),
+            ],
+            10 => [
+                'id_user'        => 10,
+                'username'       => 'pengurus_dpm',
+                'role'           => 'pengurus',
+                'id_mahasiswa'   => null,
+                'id_ukm'         => 15,
+                'is_active'      => 1,
+                'last_login_at'  => null,
+                'created_at'     => '2026-12-02 09:49:56',
+                'nim'            => null,
+                'nama_mahasiswa' => null,
+                'kelas'          => null,
+                'nama_ukm'       => 'DPM',
+                'password_hash'  => password_hash('lama_dpm123', PASSWORD_BCRYPT),
+            ],
+        ];
+
+        $mockDb = $this->createMock(BaseConnection::class);
+        $mockDb->method('table')->willReturnCallback(function (string $table) use (&$usersStore): BaseBuilder {
+            $whereState = [];
+            $notEqState = [];
+            $builder    = $this->createMock(BaseBuilder::class);
+            $builder->method('select')->willReturnSelf();
+            $builder->method('join')->willReturnSelf();
+            $builder->method('where')->willReturnCallback(static function ($key, $val = null) use (&$whereState, &$notEqState, $builder) {
+                $k = (string) $key;
+                if (str_ends_with($k, ' !=')) {
+                    $col = trim(substr($k, 0, -3));
+                    $notEqState[$col] = $val;
+                } else {
+                    $whereState[$k] = $val;
+                }
+                return $builder;
+            });
+
+            $filterFn = static function () use (&$usersStore, &$whereState, &$notEqState): array {
+                $out = [];
+                foreach ($usersStore as $row) {
+                    $ok = true;
+                    foreach ($whereState as $col => $val) {
+                        $plain = str_contains($col, '.') ? substr($col, strpos($col, '.') + 1) : $col;
+                        if (! array_key_exists($plain, $row) || (string) $row[$plain] !== (string) $val) {
+                            $ok = false;
+                            break;
+                        }
+                    }
+                    foreach ($notEqState as $col => $val) {
+                        $plain = str_contains($col, '.') ? substr($col, strpos($col, '.') + 1) : $col;
+                        if (array_key_exists($plain, $row) && (string) $row[$plain] === (string) $val) {
+                            $ok = false;
+                            break;
+                        }
+                    }
+                    if ($ok) {
+                        $out[] = $row;
+                    }
+                }
+                return $out;
+            };
+
+            $builder->method('get')->willReturnCallback(function () use ($filterFn): ResultInterface {
+                $rows = $filterFn();
+                $res  = $this->createMock(ResultInterface::class);
+                $res->method('getRowArray')->willReturn($rows[0] ?? null);
+                return $res;
+            });
+            $builder->method('countAllResults')->willReturnCallback(static fn (): int => count($filterFn()));
+            $builder->method('update')->willReturnCallback(static function (array $data) use (&$usersStore, &$whereState): bool {
+                $id = (int) ($whereState['id_user'] ?? 0);
+                if (isset($usersStore[$id])) {
+                    $usersStore[$id] = array_merge($usersStore[$id], $data);
+                    return true;
+                }
+                return false;
+            });
+            return $builder;
+        });
+
+        $makeCtrl = static function (array $payload) use ($mockDb): Users {
+            Services::resetSingle('validation');
+            $req = new IncomingRequest(
+                new App(),
+                new URI('http://localhost/api/v1/users/10'),
+                json_encode($payload),
+                new UserAgent()
+            );
+            $req->setHeader('Content-Type', 'application/json');
+
+            $ctrl = new class ($mockDb) extends Users {
+                private BaseConnection $testDb;
+
+                public function __construct(BaseConnection $db)
+                {
+                    $this->testDb = $db;
+                }
+
+                protected function db(?string $overrideGroup = null): BaseConnection
+                {
+                    return $this->testDb;
+                }
+            };
+            $ctrl->initController($req, new Response(new App()), Services::logger());
+            return $ctrl;
+        };
+
+        AuthContext::$user = (object) ['sub' => 1, 'role' => 'admin', 'ukm' => null, 'usr' => 'admin'];
+        try {
+            // 1. User tidak ditemukan -> 404
+            $this->assertSame(404, $makeCtrl(['password' => 'baru12345'])->update(999)->getStatusCode());
+
+            // 2. Admin tidak boleh menonaktifkan akunnya sendiri -> 422
+            $this->assertSame(422, $makeCtrl(['is_active' => 0])->update(1)->getStatusCode());
+
+            // 3. Username bentrok -> 409
+            $this->assertSame(409, $makeCtrl(['username' => 'admin'])->update(10)->getStatusCode());
+
+            // 4. Reset password & ubah username & nonaktifkan pengurus_dpm -> 200 OK
+            $res  = $makeCtrl([
+                'username'  => 'pengurus_dpm_new',
+                'password'  => 'Dpm#Baru99',
+                'is_active' => 0,
+            ])->update(10);
+            $body = json_decode((string) $res->getBody(), true);
+
+            $this->assertSame(200, $res->getStatusCode());
+            $this->assertSame('pengurus_dpm_new', $body['data']['username']);
+            $this->assertSame(0, (int) $body['data']['is_active']);
+            $this->assertTrue(password_verify('Dpm#Baru99', $usersStore[10]['password_hash']));
+            $this->assertFalse(password_verify('lama_dpm123', $usersStore[10]['password_hash']));
+        } finally {
+            AuthContext::$user = null;
+        }
     }
 }

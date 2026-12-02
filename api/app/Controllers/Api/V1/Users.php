@@ -179,4 +179,126 @@ class Users extends BaseApi
 
         return $this->ok($this->userRow($db, $idUser), 'Akun pengguna berhasil dibuat', 201);
     }
+
+    // PUT /api/v1/users/{id}  (khusus admin: reset password, ubah username/status aktif/role/id_ukm)
+    public function update($id = null)
+    {
+        $id    = (int) $id;
+        $db    = $this->db('web');
+        $actor = $this->user();
+
+        $existing = $db->table('users')
+            ->select('id_user, username, role, id_mahasiswa, id_ukm, is_active')
+            ->where('id_user', $id)
+            ->get()->getRowArray();
+
+        if (! $existing) {
+            return $this->fail('Pengguna tidak ditemukan', 404);
+        }
+
+        $input = $this->request->getJSON(true) ?? [];
+        if (isset($input['username'])) {
+            $input['username'] = trim((string) $input['username']);
+        }
+
+        $hasChanges = array_key_exists('password', $input)
+            || array_key_exists('username', $input)
+            || array_key_exists('is_active', $input)
+            || array_key_exists('role', $input)
+            || array_key_exists('id_ukm', $input);
+
+        if (! $hasChanges) {
+            return $this->fail('Validasi gagal', 422, [
+                'password' => 'Minimal satu field (password, username, is_active, role, atau id_ukm) wajib diisi.',
+            ]);
+        }
+
+        $rules = [
+            'username'  => 'permit_empty|min_length[3]|max_length[50]|regex_match[/^[a-zA-Z0-9._-]+$/]',
+            'password'  => 'permit_empty|min_length[6]|max_length[100]',
+            'role'      => 'permit_empty|in_list[admin,pengurus,mahasiswa]',
+            'id_ukm'    => 'permit_empty|is_natural_no_zero',
+            'is_active' => 'permit_empty|in_list[0,1]',
+        ];
+        if (! $this->validateData($input, $rules)) {
+            return $this->fail('Validasi gagal', 422, $this->validator->getErrors());
+        }
+
+        $updateData = [];
+
+        // 1. Ubah username jika diisi & berbeda
+        if (isset($input['username']) && $input['username'] !== '' && $input['username'] !== $existing['username']) {
+            $dup = $db->table('users')
+                ->where('username', $input['username'])
+                ->where('id_user !=', $id)
+                ->countAllResults();
+            if ($dup > 0) {
+                return $this->fail('Username sudah digunakan', 409, ['username' => 'Username sudah terdaftar pada akun lain.']);
+            }
+            $updateData['username'] = $input['username'];
+        }
+
+        // 2. Reset password (selalu disimpan dalam bentuk hash Bcrypt)
+        if (isset($input['password']) && $input['password'] !== '') {
+            $updateData['password_hash'] = password_hash((string) $input['password'], PASSWORD_BCRYPT);
+        }
+
+        // 3. Status aktif/nonaktif (cegah admin menonaktifkan akunnya sendiri)
+        if (array_key_exists('is_active', $input) && $input['is_active'] !== '' && $input['is_active'] !== null) {
+            $nextActive = (int) $input['is_active'];
+            if ($actor !== null && (int) ($actor->sub ?? 0) === $id && $nextActive === 0) {
+                return $this->fail('Validasi gagal', 422, [
+                    'is_active' => 'Anda tidak dapat menonaktifkan akun Anda sendiri.',
+                ]);
+            }
+            $updateData['is_active'] = $nextActive;
+        }
+
+        // 4. Perubahan role & id_ukm
+        $targetRole = (isset($input['role']) && $input['role'] !== '') ? (string) $input['role'] : (string) $existing['role'];
+        if (isset($input['role']) && $input['role'] !== '' && $targetRole !== (string) $existing['role']) {
+            if ($actor !== null && (int) ($actor->sub ?? 0) === $id && $targetRole !== 'admin') {
+                return $this->fail('Validasi gagal', 422, [
+                    'role' => 'Anda tidak dapat menurunkan role akun Anda sendiri.',
+                ]);
+            }
+            $updateData['role'] = $targetRole;
+        }
+
+        if ($targetRole === 'pengurus') {
+            $targetUkm = array_key_exists('id_ukm', $input)
+                ? (! empty($input['id_ukm']) ? (int) $input['id_ukm'] : null)
+                : ($existing['id_ukm'] !== null ? (int) $existing['id_ukm'] : null);
+
+            if ($targetUkm === null) {
+                return $this->fail('Validasi gagal', 422, [
+                    'id_ukm' => 'id_ukm wajib diisi untuk role pengurus.',
+                ]);
+            }
+            if (array_key_exists('id_ukm', $input) || isset($updateData['role'])) {
+                if (! $db->table('ukm')->where('id_ukm', $targetUkm)->countAllResults()) {
+                    return $this->fail('Validasi gagal', 422, ['id_ukm' => 'Ormawa tidak ditemukan.']);
+                }
+                $updateData['id_ukm'] = $targetUkm;
+            }
+        } elseif (isset($updateData['role'])) {
+            $updateData['id_ukm'] = null;
+        }
+
+        if ($updateData === []) {
+            return $this->ok($this->userRow($db, $id), 'Tidak ada perubahan data akun');
+        }
+
+        try {
+            $db->table('users')->where('id_user', $id)->update($updateData);
+        } catch (\Throwable $e) {
+            return $this->dbError($e);
+        }
+
+        $msg = isset($updateData['password_hash'])
+            ? 'Password & data akun pengguna berhasil diperbarui'
+            : 'Data akun pengguna berhasil diperbarui';
+
+        return $this->ok($this->userRow($db, $id), $msg);
+    }
 }

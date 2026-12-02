@@ -375,4 +375,32 @@ class OrmawaRepository {
     final res = await _client.post('/users', data: payload);
     return UserAccountModel.fromJson(asJsonMap(res.data));
   }
+
+  Future<UserAccountModel> updateUser({
+    required int idUser,
+    String? username,
+    String? password,
+    int? isActive,
+    String? role,
+    int? idUkm,
+  }) async {
+    final payload = <String, dynamic>{};
+    if (username != null && username.trim().isNotEmpty) {
+      payload['username'] = username.trim();
+    }
+    if (password != null && password.isNotEmpty) {
+      payload['password'] = password;
+    }
+    if (isActive != null) {
+      payload['is_active'] = isActive;
+    }
+    if (role != null && role.trim().isNotEmpty) {
+      payload['role'] = role.trim();
+    }
+    if (idUkm != null) {
+      payload['id_ukm'] = idUkm;
+    }
+    final res = await _client.put('/users/$idUser', data: payload);
+    return UserAccountModel.fromJson(asJsonMap(res.data));
+  }
 }

@@ -1590,6 +1590,8 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
                           onPressed: () => showUserDetailDialog(
                             context,
                             user: acc,
+                            repository: widget.repository,
+                            onUpdated: _loadPengurusAccounts,
                           ),
                         ),
                       )
@@ -1937,6 +1939,8 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
                                         onTap: () => showUserDetailDialog(
                                           context,
                                           user: matchedPengurusAccount,
+                                          repository: widget.repository,
+                                          onUpdated: _loadPengurusAccounts,
                                         ),
                                       )
                                     : _ActionPillButton(

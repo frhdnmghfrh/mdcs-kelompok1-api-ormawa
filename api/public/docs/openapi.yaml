@@ -298,6 +298,42 @@ paths:
         "503":
           $ref: '#/components/responses/ServiceUnavailable'
 
+  /users/{id}:
+    put:
+      tags: [Pengguna]
+      summary: Reset password atau ubah akun pengguna (khusus admin)
+      description: "Khusus role `admin`. Dapat mereset password akun pengurus/mahasiswa/admin (disimpan sebagai hash Bcrypt), mengubah `username`, menonaktifkan/mengaktifkan akun (`is_active`), atau mengubah `role`/`id_ukm`. Admin dicegah menonaktifkan atau menurunkan role akunnya sendiri."
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdateInput'
+      responses:
+        "200":
+          description: Akun pengguna berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "404":
+          $ref: '#/components/responses/NotFound'
+        "409":
+          $ref: '#/components/responses/Conflict'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+
   /kategori:
     get:
       tags: [Data pendukung]
@@ -1127,6 +1163,29 @@ components:
           type: integer
           enum: [0, 1]
           default: 1
+    UserUpdateInput:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          example: pengurus_dpm_baru
+        password:
+          type: string
+          format: password
+          minLength: 6
+          example: Dpm#2026baru
+        role:
+          type: string
+          enum: [admin, pengurus, mahasiswa]
+        id_ukm:
+          type: integer
+          nullable: true
+          description: "Wajib ada dan valid jika role = pengurus"
+        is_active:
+          type: integer
+          enum: [0, 1]
     JabatanInput:
       type: object
       required: [nama_jabatan]

@@ -113,7 +113,15 @@ class _SwaggerDocsScreenState extends State<SwaggerDocsScreen> {
           path: '/users',
           summary: 'Buat akun admin, pengurus (wajib id_ukm), atau mahasiswa',
           sampleBody:
-              '{\n  "username": "pengurus_baru",\n  "password": "password123",\n  "role": "pengurus",\n  "id_ukm": 1\n}',
+              '{\n  "username": "pengurus_baru",\n  "password": "password123",\n  "role": "pengurus",\n  "id_ukm": 15\n}',
+        ),
+        _SwaggerEndpointSpec(
+          method: 'PUT',
+          path: '/users/{id}',
+          summary: 'Reset password / ubah username / status aktif akun (admin)',
+          defaultPathValue: '/users/10',
+          sampleBody:
+              '{\n  "password": "PasswordBaru#123",\n  "is_active": 1\n}',
         ),
       ],
     ),

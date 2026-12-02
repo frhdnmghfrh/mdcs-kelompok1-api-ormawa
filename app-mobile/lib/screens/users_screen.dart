@@ -97,7 +97,12 @@ class _UsersScreenState extends State<UsersScreen> {
   }
 
   Future<void> _openUserDetail(UserAccountModel user) {
-    return showUserDetailDialog(context, user: user);
+    return showUserDetailDialog(
+      context,
+      user: user,
+      repository: widget.repository,
+      onUpdated: () => _loadUsers(),
+    );
   }
 
   @override
