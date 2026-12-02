@@ -1841,9 +1841,70 @@
                         "1",
                         "anggota"
                     ]
-                }
+                },
+                "description": "Mendaftarkan anggota baru ke UKM melalui sp_daftar_anggota. Status awal pendaftaran adalah \"pending\" (menunggu persetujuan pengurus/admin lewat PUT /api/v1/anggota/{id})."
             },
-            "response": []
+            "response": [
+                {
+                    "name": "201 Created - Status awal pending",
+                    "originalRequest": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "POST",
+                        "header": [
+                            {
+                                "key": "Accept",
+                                "value": "application/json"
+                            },
+                            {
+                                "key": "X-Client-Type",
+                                "value": "web"
+                            }
+                        ],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{\n    \"nim\": \"2405181127\",\n    \"id_divisi\": 1,\n    \"id_jabatan\": 5,\n    \"nama\": \"PUTRI MASHITA NURIYADI\",\n    \"kelas\": \"TRPL 5B\"\n}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "{{base_url}}/api/v1/ukm/1/anggota",
+                            "host": [
+                                "{{base_url}}"
+                            ],
+                            "path": [
+                                "api",
+                                "v1",
+                                "ukm",
+                                "1",
+                                "anggota"
+                            ]
+                        },
+                        "description": "Mendaftarkan anggota baru ke UKM melalui sp_daftar_anggota. Status awal pendaftaran adalah \"pending\" (menunggu persetujuan pengurus/admin lewat PUT /api/v1/anggota/{id})."
+                    },
+                    "status": "Created",
+                    "code": 201,
+                    "_postman_previewlanguage": "json",
+                    "header": [
+                        {
+                            "key": "Content-Type",
+                            "value": "application/json; charset=UTF-8"
+                        }
+                    ],
+                    "body": "{\n    \"status\": \"success\",\n    \"message\": \"Pendaftaran anggota berhasil, menunggu persetujuan pengurus\",\n    \"data\": {\n        \"id_keanggotaan\": 25,\n        \"id_mahasiswa\": 5,\n        \"nim\": \"2405181127\",\n        \"nama\": \"PUTRI MASHITA NURIYADI\",\n        \"kelas\": \"TRPL 5B\",\n        \"id_ukm\": 1,\n        \"jenis\": \"LPM\",\n        \"nama_ukm\": \"Neraca\",\n        \"id_divisi\": 1,\n        \"nama_divisi\": \"Divisi Redaksi\",\n        \"id_jabatan\": 5,\n        \"nama_jabatan\": \"Anggota\",\n        \"is_pengurus\": 0,\n        \"status\": \"pending\",\n        \"tanggal_bergabung\": \"2026-12-02\",\n        \"tanggal_keluar\": null,\n        \"version\": 1,\n        \"sumber_data\": \"api\"\n    }\n}"
+                }
+            ]
         },
         {
             "name": "45 GET Dokumentasi Swagger (/docs/)",
@@ -1957,6 +2018,103 @@
                     ]
                 },
                 "description": "Tambah Ormawa baru (khusus admin). Field jenis mendukung 5 kategori: UKM, LPM, HMPS, Eksekutif, Legislatif."
+            },
+            "response": []
+        },
+        {
+            "name": "48 GET Anggota UKM Menunggu Persetujuan (?status=pending)",
+            "request": {
+                "auth": {
+                    "type": "bearer",
+                    "bearer": [
+                        {
+                            "key": "token",
+                            "value": "{{token}}",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Accept",
+                        "value": "application/json"
+                    },
+                    {
+                        "key": "X-Client-Type",
+                        "value": "web"
+                    }
+                ],
+                "url": {
+                    "raw": "{{base_url}}/api/v1/ukm/1/anggota?status=pending",
+                    "host": [
+                        "{{base_url}}"
+                    ],
+                    "path": [
+                        "api",
+                        "v1",
+                        "ukm",
+                        "1",
+                        "anggota"
+                    ],
+                    "query": [
+                        {
+                            "key": "status",
+                            "value": "pending",
+                            "description": "Nilai valid: pending, aktif, nonaktif, keluar, ditolak"
+                        }
+                    ]
+                },
+                "description": "Menampilkan daftar pendaftar anggota UKM yang berstatus pending (menunggu persetujuan)."
+            },
+            "response": []
+        },
+        {
+            "name": "49 PUT Setujui Anggota UKM (pending -> aktif)",
+            "request": {
+                "auth": {
+                    "type": "bearer",
+                    "bearer": [
+                        {
+                            "key": "token",
+                            "value": "{{token}}",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "method": "PUT",
+                "header": [
+                    {
+                        "key": "Accept",
+                        "value": "application/json"
+                    },
+                    {
+                        "key": "X-Client-Type",
+                        "value": "web"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n    \"id_divisi\": 1,\n    \"id_jabatan\": 5,\n    \"status\": \"aktif\",\n    \"version\": 1\n}",
+                    "options": {
+                        "raw": {
+                            "language": "json"
+                        }
+                    }
+                },
+                "url": {
+                    "raw": "{{base_url}}/api/v1/anggota/25",
+                    "host": [
+                        "{{base_url}}"
+                    ],
+                    "path": [
+                        "api",
+                        "v1",
+                        "anggota",
+                        "25"
+                    ]
+                },
+                "description": "Menyetujui pendaftar berstatus pending menjadi aktif (atau menolak dengan status \"ditolak\") menggunakan optimistic locking version."
             },
             "response": []
         }

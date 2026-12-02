@@ -1,5 +1,6 @@
 <?php
 
+use App\Controllers\Api\V1\Anggota;
 use App\Controllers\Api\V1\Auth;
 use App\Controllers\Api\V1\Ukm;
 use App\Libraries\AuthContext;
@@ -31,6 +32,7 @@ final class OrmawaIntegrationTest extends CIUnitTestCase
     {
         parent::setUp();
         helper('db');
+        Services::resetSingle('validation');
     }
 
     public function testDbGroupLeastPrivilegeSelection(): void
@@ -224,7 +226,263 @@ final class OrmawaIntegrationTest extends CIUnitTestCase
         $resSpec->assertSee('/ukm/{id}/anggota');
         $resSpec->assertSee('/users');
         $resSpec->assertSee('enum: [UKM, LPM, HMPS, Eksekutif, Legislatif]');
+        $resSpec->assertSee('enum: [pending, aktif, nonaktif, keluar, ditolak]');
         $resSpec->assertSee('MeData:');
+    }
+
+    public function testAnggotaPendingRegistrationFilterAndApprovalToAktif(): void
+    {
+        $this->assertSame(['pending', 'aktif', 'nonaktif', 'keluar', 'ditolak'], Anggota::ALLOWED_STATUS);
+
+        $ukmRows      = [['id_ukm' => 1, 'status' => 'aktif']];
+        $jabatanRows  = [['id_jabatan' => 5, 'nama_jabatan' => 'Anggota', 'is_pengurus' => 0]];
+        $anggotaStore = [];
+        $nextId       = 100;
+
+        $mockDb = $this->createMock(BaseConnection::class);
+        $mockDb->method('query')->willReturnCallback(function (string $sql, array $binds = []) use (&$anggotaStore, &$nextId): ResultInterface {
+            $res = $this->createMock(ResultInterface::class);
+
+            if (stripos($sql, 'sp_daftar_anggota') !== false) {
+                $id = $nextId++;
+                $anggotaStore[$id] = [
+                    'id_keanggotaan'    => $id,
+                    'id_mahasiswa'      => 5,
+                    'nim'               => $binds[0],
+                    'nama'              => $binds[1],
+                    'kelas'             => $binds[2],
+                    'id_ukm'            => (int) $binds[3],
+                    'jenis'             => 'LPM',
+                    'nama_ukm'          => 'Neraca',
+                    'id_divisi'         => $binds[4],
+                    'nama_divisi'       => null,
+                    'id_jabatan'        => (int) $binds[5],
+                    'nama_jabatan'      => 'Anggota',
+                    'is_pengurus'       => 0,
+                    'status'            => 'pending',
+                    'tanggal_bergabung' => '2026-12-02',
+                    'tanggal_keluar'    => null,
+                    'version'           => 1,
+                ];
+                $res->method('getRowArray')->willReturn(['p_id_keanggotaan' => $id]);
+                return $res;
+            }
+
+            if (stripos($sql, 'sp_update_keanggotaan') !== false) {
+                $id     = (int) $binds[0];
+                $divisi = $binds[1];
+                $jab    = (int) $binds[2];
+                $status = (string) $binds[3];
+                $ver    = (int) $binds[4];
+
+                if (! isset($anggotaStore[$id]) || $anggotaStore[$id]['version'] !== $ver) {
+                    throw new \RuntimeException('[45001] Konflik update: data sudah diubah pengguna lain.');
+                }
+
+                $anggotaStore[$id]['id_divisi']  = $divisi;
+                $anggotaStore[$id]['id_jabatan'] = $jab;
+                $anggotaStore[$id]['status']     = $status;
+                $anggotaStore[$id]['version']    = $ver + 1;
+
+                $res->method('getRowArray')->willReturn(null);
+                return $res;
+            }
+
+            $res->method('getRowArray')->willReturn(null);
+            return $res;
+        });
+
+        $mockDb->method('table')->willReturnCallback(function (string $table) use ($ukmRows, $jabatanRows, &$anggotaStore): BaseBuilder {
+            $whereState = [];
+            $builder    = $this->createMock(BaseBuilder::class);
+
+            $getDataset = static function () use ($table, $ukmRows, $jabatanRows, &$anggotaStore): array {
+                return match ($table) {
+                    'ukm'                       => $ukmRows,
+                    'jabatan'                   => $jabatanRows,
+                    'v_anggota_ukm', 'keanggotaan' => array_values($anggotaStore),
+                    default                     => [],
+                };
+            };
+
+            $filterRows = static function () use ($getDataset, &$whereState): array {
+                return array_values(array_filter($getDataset(), static function (array $row) use ($whereState): bool {
+                    foreach ($whereState as $col => $val) {
+                        if (stripos($col, 'LOWER(') !== false) {
+                            $field = trim(str_ireplace(['LOWER(', ')'], '', $col));
+                            if (! array_key_exists($field, $row) || strtolower((string) $row[$field]) !== strtolower((string) $val)) {
+                                return false;
+                            }
+                            continue;
+                        }
+                        if (! array_key_exists($col, $row) || (string) $row[$col] !== (string) $val) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }));
+            };
+
+            $builder->method('select')->willReturnSelf();
+            $builder->method('like')->willReturnSelf();
+            $builder->method('orderBy')->willReturnSelf();
+            $builder->method('limit')->willReturnSelf();
+            $builder->method('where')->willReturnCallback(static function ($key, $val = null) use (&$whereState, $builder) {
+                if (is_array($key)) {
+                    foreach ($key as $k => $v) {
+                        $whereState[$k] = $v;
+                    }
+                } else {
+                    $whereState[(string) $key] = $val;
+                }
+                return $builder;
+            });
+            $builder->method('countAllResults')->willReturnCallback(static fn (): int => count($filterRows()));
+            $builder->method('get')->willReturnCallback(function () use ($filterRows): ResultInterface {
+                $rows = $filterRows();
+                $res  = $this->createMock(ResultInterface::class);
+                $res->method('getResultArray')->willReturn($rows);
+                $res->method('getRowArray')->willReturn($rows[0] ?? null);
+                return $res;
+            });
+
+            return $builder;
+        });
+
+        $mockMhsSvc = $this->createMock(MahasiswaApiService::class);
+        $mockMhsSvc->method('findByNim')->willReturn([
+            'ok'        => true,
+            'http_code' => 200,
+            'source'    => 'api',
+            'message'   => 'OK',
+            'data'      => [
+                'nim'   => '2405181127',
+                'nama'  => 'PUTRI MASHITA NURIYADI',
+                'kelas' => 'TRPL 5B',
+            ],
+            'errors'    => null,
+        ]);
+
+        $makeCtrl = static function (IncomingRequest $req) use ($mockDb, $mockMhsSvc): Anggota {
+            $ctrl = new class ($mockDb, $mockMhsSvc) extends Anggota {
+                private BaseConnection $testDb;
+                private MahasiswaApiService $testMhsSvc;
+
+                public function __construct(BaseConnection $db, MahasiswaApiService $mhsSvc)
+                {
+                    $this->testDb     = $db;
+                    $this->testMhsSvc = $mhsSvc;
+                }
+
+                protected function db(?string $overrideGroup = null): BaseConnection
+                {
+                    return $this->testDb;
+                }
+
+                protected function mahasiswaApiService(): MahasiswaApiService
+                {
+                    return $this->testMhsSvc;
+                }
+            };
+            $ctrl->initController($req, new Response(new App()), Services::logger());
+
+            return $ctrl;
+        };
+
+        try {
+            // 1. Mahasiswa mendaftar ke UKM 1 -> status awal wajib 'pending', version 1
+            AuthContext::$user = (object) [
+                'sub'  => 4,
+                'role' => 'mahasiswa',
+                'ukm'  => null,
+                'mhs'  => 5,
+                'nim'  => '2405181127',
+                'usr'  => 'putri_mashita',
+            ];
+
+            $postReq = new IncomingRequest(new App(), new URI('http://localhost/api/v1/ukm/1/anggota'), json_encode([
+                'nim' => '2405181127',
+            ]), new UserAgent());
+            $postReq->setHeader('Content-Type', 'application/json');
+
+            $postRes  = $makeCtrl($postReq)->create(1);
+            $postBody = json_decode((string) $postRes->getBody(), true);
+
+            $this->assertSame(201, $postRes->getStatusCode());
+            $this->assertSame('success', $postBody['status']);
+            $this->assertSame('pending', $postBody['data']['status']);
+            $this->assertSame(1, $postBody['data']['version']);
+            $idKeanggotaan = (int) $postBody['data']['id_keanggotaan'];
+
+            // 2. GET /api/v1/ukm/1/anggota?status=pending menampilkan pendaftar pending
+            $getPendingReq = new IncomingRequest(new App(), new URI('http://localhost/api/v1/ukm/1/anggota?status=pending'), null, new UserAgent());
+            $getPendingReq->setGlobal('get', ['status' => 'pending']);
+
+            $getPendingRes  = $makeCtrl($getPendingReq)->index(1);
+            $getPendingBody = json_decode((string) $getPendingRes->getBody(), true);
+
+            $this->assertSame(200, $getPendingRes->getStatusCode());
+            $this->assertCount(1, $getPendingBody['data']);
+            $this->assertSame('pending', $getPendingBody['data'][0]['status']);
+
+            // 3. GET /api/v1/ukm/1/anggota?status=tidak_valid mengembalikan 422
+            $getInvalidReq = new IncomingRequest(new App(), new URI('http://localhost/api/v1/ukm/1/anggota?status=tidak_valid'), null, new UserAgent());
+            $getInvalidReq->setGlobal('get', ['status' => 'tidak_valid']);
+
+            $getInvalidRes = $makeCtrl($getInvalidReq)->index(1);
+            $this->assertSame(422, $getInvalidRes->getStatusCode());
+
+            // 4. Pengurus UKM 1 menyetujui (pending -> aktif) lewat PUT /api/v1/anggota/{id}
+            AuthContext::$user = (object) [
+                'sub'  => 2,
+                'role' => 'pengurus',
+                'ukm'  => 1,
+                'usr'  => 'pengurus_tes',
+            ];
+
+            $approveReq = new IncomingRequest(new App(), new URI('http://localhost/api/v1/anggota/' . $idKeanggotaan), json_encode([
+                'id_divisi'  => null,
+                'id_jabatan' => 5,
+                'status'     => 'aktif',
+                'version'    => 1,
+            ]), new UserAgent());
+            $approveReq->setHeader('Content-Type', 'application/json');
+
+            $approveRes  = $makeCtrl($approveReq)->update($idKeanggotaan);
+            $approveBody = json_decode((string) $approveRes->getBody(), true);
+
+            $this->assertSame(200, $approveRes->getStatusCode());
+            $this->assertSame('aktif', $approveBody['data']['status']);
+            $this->assertSame(2, $approveBody['data']['version']);
+
+            // 5. Pengurus mengubah ke 'ditolak' (status valid baru) -> 200 OK
+            $rejectReq = new IncomingRequest(new App(), new URI('http://localhost/api/v1/anggota/' . $idKeanggotaan), json_encode([
+                'id_divisi'  => null,
+                'id_jabatan' => 5,
+                'status'     => 'ditolak',
+                'version'    => 2,
+            ]), new UserAgent());
+            $rejectReq->setHeader('Content-Type', 'application/json');
+
+            $rejectRes  = $makeCtrl($rejectReq)->update($idKeanggotaan);
+            $rejectBody = json_decode((string) $rejectRes->getBody(), true);
+            $this->assertSame(200, $rejectRes->getStatusCode());
+            $this->assertSame('ditolak', $rejectBody['data']['status']);
+
+            // 6. Status tidak valid pada PUT /api/v1/anggota/{id} -> 422
+            $badPutReq = new IncomingRequest(new App(), new URI('http://localhost/api/v1/anggota/' . $idKeanggotaan), json_encode([
+                'id_divisi'  => null,
+                'id_jabatan' => 5,
+                'status'     => 'diblokir',
+                'version'    => 3,
+            ]), new UserAgent());
+            $badPutReq->setHeader('Content-Type', 'application/json');
+
+            $badPutRes = $makeCtrl($badPutReq)->update($idKeanggotaan);
+            $this->assertSame(422, $badPutRes->getStatusCode());
+        } finally {
+            AuthContext::$user = null;
+        }
     }
 
     public function testAuthMeReturnsNamaAndKelasWhenMahasiswaRefExistsAndNullWhenAbsent(): void

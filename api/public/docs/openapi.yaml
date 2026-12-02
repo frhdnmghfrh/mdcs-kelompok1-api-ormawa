@@ -582,15 +582,16 @@ paths:
       - $ref: '#/components/parameters/Id'
     get:
       tags: [Anggota]
-      summary: Daftar anggota pada satu UKM
+      summary: Daftar anggota pada satu UKM (termasuk status pending)
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
         - name: status
           in: query
+          description: Filter berdasarkan status keanggotaan (`pending`, `aktif`, `nonaktif`, `keluar`, `ditolak`)
           schema:
             type: string
-            enum: [aktif, nonaktif, keluar]
+            enum: [pending, aktif, nonaktif, keluar, ditolak]
         - name: divisi
           in: query
           description: Filter berdasarkan id_divisi
@@ -612,10 +613,12 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         "404":
           $ref: '#/components/responses/NotFound'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
     post:
       tags: [Anggota]
-      summary: Daftarkan / tambah anggota UKM (admin, pengurus UKM terkait, atau mahasiswa daftar sendiri)
-      description: "Memvalidasi NIM melalui API Mahasiswa eksternal (dengan dukungan fallback lokal jika API eksternal down dan `MAHASISWA_API_ALLOW_FALLBACK=true`), upsert ke `mahasiswa_ref`, lalu memasukkan keanggotaan baru dengan `version = 1` melalui `sp_daftar_anggota`. Pengurus hanya boleh menambah anggota ke UKM miliknya sendiri; mahasiswa hanya boleh mendaftarkan dirinya sendiri (otomatis mendapat jabatan Anggota)."
+      summary: Daftarkan / tambah anggota UKM (status awal pending)
+      description: "Memvalidasi NIM melalui API Mahasiswa eksternal (dengan dukungan fallback lokal jika API eksternal down dan `MAHASISWA_API_ALLOW_FALLBACK=true`), upsert ke `mahasiswa_ref`, lalu memasukkan keanggotaan baru dengan `status = 'pending'` dan `version = 1` melalui `sp_daftar_anggota` (menunggu persetujuan pengurus/admin lewat `PUT /anggota/{id}`). Pengurus hanya boleh menambah anggota ke UKM miliknya sendiri; mahasiswa hanya boleh mendaftarkan dirinya sendiri (otomatis mendapat jabatan Anggota)."
       requestBody:
         required: true
         content:
@@ -624,11 +627,33 @@ paths:
               $ref: '#/components/schemas/AnggotaInput'
       responses:
         "201":
-          description: Anggota berhasil didaftarkan
+          description: Pendaftaran anggota berhasil dengan status awal pending
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Success'
+              example:
+                status: success
+                message: Pendaftaran anggota berhasil, menunggu persetujuan pengurus
+                data:
+                  id_keanggotaan: 25
+                  id_mahasiswa: 5
+                  nim: "2405181127"
+                  nama: PUTRI MASHITA NURIYADI
+                  kelas: TRPL 5B
+                  id_ukm: 1
+                  jenis: LPM
+                  nama_ukm: Neraca
+                  id_divisi: 1
+                  nama_divisi: Divisi Redaksi
+                  id_jabatan: 5
+                  nama_jabatan: Anggota
+                  is_pengurus: 0
+                  status: pending
+                  tanggal_bergabung: "2026-12-02"
+                  tanggal_keluar: null
+                  version: 1
+                  sumber_data: api
         "401":
           $ref: '#/components/responses/Unauthorized'
         "403":
@@ -647,8 +672,8 @@ paths:
       - $ref: '#/components/parameters/Id'
     put:
       tags: [Anggota]
-      summary: Ubah divisi, jabatan, atau status anggota (admin atau pengurus UKM tersebut)
-      description: "Memakai stored procedure sp_update_keanggotaan dengan optimistic locking. Id pada path adalah id_keanggotaan."
+      summary: Ubah divisi, jabatan, atau status anggota — termasuk persetujuan pending ke aktif/ditolak (admin atau pengurus UKM tersebut)
+      description: "Memakai stored procedure sp_update_keanggotaan dengan optimistic locking. Id pada path adalah id_keanggotaan. Mendukung perubahan status `pending` -> `aktif` (setujui), `pending` -> `ditolak`, `nonaktif`, atau `keluar`."
       requestBody:
         required: true
         content:
@@ -1009,10 +1034,11 @@ components:
           nullable: true
         id_jabatan:
           type: integer
-          example: 1
+          example: 5
         status:
           type: string
-          enum: [aktif, nonaktif, keluar]
+          enum: [pending, aktif, nonaktif, keluar, ditolak]
+          example: aktif
         version:
           type: integer
           minimum: 1

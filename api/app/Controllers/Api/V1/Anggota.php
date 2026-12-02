@@ -7,9 +7,45 @@ use App\Libraries\MahasiswaApiService;
 
 class Anggota extends BaseApi
 {
+    public const ALLOWED_STATUS = ['pending', 'aktif', 'nonaktif', 'keluar', 'ditolak'];
+
+    protected function mahasiswaApiService(): MahasiswaApiService
+    {
+        return new MahasiswaApiService();
+    }
+
+    private function statusRule(): string
+    {
+        return 'required|in_list[' . implode(',', self::ALLOWED_STATUS) . ']';
+    }
+
+    /**
+     * @return array<string, array<string, string>>
+     */
+    private function statusMessages(): array
+    {
+        return [
+            'status' => [
+                'in_list' => 'Status keanggotaan harus salah satu dari: ' . implode(', ', self::ALLOWED_STATUS) . '.',
+            ],
+        ];
+    }
+
     // GET /api/v1/ukm/{id}/anggota  (?page=&per_page=&status=&divisi=&q=)
     public function index($idUkm = null)
     {
+        $status = $this->request->getGet('status');
+        if ($status !== null && trim((string) $status) !== '') {
+            $status = trim((string) $status);
+            if (! in_array($status, self::ALLOWED_STATUS, true)) {
+                return $this->fail('Validasi gagal', 422, [
+                    'status' => 'Parameter status harus salah satu dari: ' . implode(', ', self::ALLOWED_STATUS) . '.',
+                ]);
+            }
+        } else {
+            $status = null;
+        }
+
         $db = $this->db();
 
         if (! $db->table('ukm')->where('id_ukm', (int) $idUkm)->countAllResults()) {
@@ -20,8 +56,8 @@ class Anggota extends BaseApi
         $per  = min(100, max(1, (int) ($this->request->getGet('per_page') ?? 10)));
 
         $b = $db->table('v_anggota_ukm')->where('id_ukm', (int) $idUkm);
-        if ($s = $this->request->getGet('status')) {
-            $b->where('status', $s);
+        if ($status !== null) {
+            $b->where('status', $status);
         }
         if ($d = $this->request->getGet('divisi')) {
             $b->where('id_divisi', (int) $d);
@@ -39,7 +75,7 @@ class Anggota extends BaseApi
         ]);
     }
 
-    // POST /api/v1/ukm/{id}/anggota  (admin, pengurus UKM terkait, atau mahasiswa daftar sendiri)
+    // POST /api/v1/ukm/{id}/anggota  (admin, pengurus UKM terkait, atau mahasiswa daftar sendiri -> status awal 'pending')
     public function create($idUkm = null)
     {
         $idUkm = (int) $idUkm;
@@ -130,7 +166,7 @@ class Anggota extends BaseApi
         }
 
         // Ambil & validasi data mahasiswa dari API Mahasiswa (dengan fallback lokal jika diizinkan)
-        $mhsService = new MahasiswaApiService();
+        $mhsService = $this->mahasiswaApiService();
         $mhsResult  = $mhsService->findByNim($input['nim'], $input);
         if (! $mhsResult['ok']) {
             return $this->fail($mhsResult['message'], $mhsResult['http_code'], $mhsResult['errors']);
@@ -145,9 +181,17 @@ class Anggota extends BaseApi
             ->get()->getRowArray();
 
         if ($existing) {
+            if (($existing['status'] ?? '') === 'pending') {
+                return $this->fail('Pendaftaran mahasiswa pada UKM ini sedang menunggu persetujuan (pending)', 409, [
+                    'id_keanggotaan' => (int) $existing['id_keanggotaan'],
+                    'status'         => 'pending',
+                ]);
+            }
+
             if (($existing['status'] ?? '') === 'aktif') {
                 return $this->fail('Mahasiswa sudah terdaftar aktif pada UKM ini', 409, [
                     'id_keanggotaan' => (int) $existing['id_keanggotaan'],
+                    'status'         => 'aktif',
                 ]);
             }
 
@@ -158,7 +202,7 @@ class Anggota extends BaseApi
             );
         }
 
-        // Upsert mahasiswa_ref + insert keanggotaan (version = 1) lewat stored procedure sp_daftar_anggota
+        // Upsert mahasiswa_ref + insert keanggotaan (status = 'pending', version = 1) lewat stored procedure sp_daftar_anggota
         $idKeanggotaan = 0;
         try {
             $res = $db->query('CALL sp_daftar_anggota(?,?,?,?,?,?,NULL)', [
@@ -188,18 +232,18 @@ class Anggota extends BaseApi
         $data = $query->get()->getRowArray();
 
         if (is_array($data)) {
-            $idKeanggotaan         = (int) ($data['id_keanggotaan'] ?? $idKeanggotaan);
-            $data['sumber_data']   = $mhsResult['source'];
+            $idKeanggotaan       = (int) ($data['id_keanggotaan'] ?? $idKeanggotaan);
+            $data['sumber_data'] = $mhsResult['source'];
         }
 
         if ($idKeanggotaan > 0) {
             $this->response->setHeader('Location', site_url("api/v1/anggota/{$idKeanggotaan}"));
         }
 
-        return $this->ok($data, 'Anggota berhasil didaftarkan', 201);
+        return $this->ok($data, 'Pendaftaran anggota berhasil, menunggu persetujuan pengurus', 201);
     }
 
-    // PUT /api/v1/anggota/{id}  -> sp_update_keanggotaan (optimistic locking)
+    // PUT /api/v1/anggota/{id}  -> sp_update_keanggotaan (optimistic locking; dukung persetujuan pending -> aktif / ditolak)
     public function update($id = null)
     {
         $id = (int) $id;
@@ -217,11 +261,11 @@ class Anggota extends BaseApi
         $input = $this->request->getJSON(true) ?? [];
         $rules = [
             'id_jabatan' => 'required|is_natural_no_zero',
-            'status'     => 'required|in_list[aktif,nonaktif,keluar]',
+            'status'     => $this->statusRule(),
             'version'    => 'required|is_natural_no_zero',
             'id_divisi'  => 'permit_empty|is_natural_no_zero',
         ];
-        if (! $this->validateData($input, $rules)) {
+        if (! $this->validateData($input, $rules, $this->statusMessages())) {
             return $this->fail('Validasi gagal', 422, $this->validator->getErrors());
         }
 
