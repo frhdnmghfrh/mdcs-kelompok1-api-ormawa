@@ -196,15 +196,63 @@ class Auth extends BaseApi
     // GET /api/v1/me
     public function me()
     {
-        $u = $this->user();
+        $u           = $this->user();
+        $idMahasiswa = isset($u->mhs) && $u->mhs !== null ? (int) $u->mhs : null;
+        $nim         = isset($u->nim) && trim((string) $u->nim) !== '' ? trim((string) $u->nim) : null;
+        $nama        = null;
+        $kelas       = null;
+
+        $lookupNim = $nim;
+        if ($lookupNim === null && ($u->role ?? null) === 'mahasiswa' && preg_match('/^[0-9]{6,20}$/', (string) ($u->usr ?? ''))) {
+            $lookupNim = (string) $u->usr;
+        }
+
+        if ($idMahasiswa !== null || $lookupNim !== null) {
+            try {
+                // Gunakan koneksi 'web' agar pembacaan mahasiswa_ref tetap aman saat user mobile tidak memiliki grant SELECT mahasiswa_ref
+                $builder = $this->db('web')->table('mahasiswa_ref')
+                    ->select('id_mahasiswa, nim, nama, kelas');
+
+                if ($idMahasiswa !== null) {
+                    $builder->where('id_mahasiswa', $idMahasiswa);
+                } else {
+                    $builder->where('nim', $lookupNim);
+                }
+
+                $mhsRow = $builder->get()->getRowArray();
+
+                // Fallback pencarian berdasarkan NIM jika id_mahasiswa tidak ditemukan di mahasiswa_ref
+                if (! $mhsRow && $idMahasiswa !== null && $lookupNim !== null) {
+                    $mhsRow = $this->db('web')->table('mahasiswa_ref')
+                        ->select('id_mahasiswa, nim, nama, kelas')
+                        ->where('nim', $lookupNim)
+                        ->get()->getRowArray();
+                }
+
+                if (is_array($mhsRow)) {
+                    if ($idMahasiswa === null && isset($mhsRow['id_mahasiswa'])) {
+                        $idMahasiswa = (int) $mhsRow['id_mahasiswa'];
+                    }
+                    if ($nim === null && isset($mhsRow['nim']) && trim((string) $mhsRow['nim']) !== '') {
+                        $nim = trim((string) $mhsRow['nim']);
+                    }
+                    $nama  = isset($mhsRow['nama']) && trim((string) $mhsRow['nama']) !== '' ? (string) $mhsRow['nama'] : null;
+                    $kelas = isset($mhsRow['kelas']) && trim((string) $mhsRow['kelas']) !== '' ? (string) $mhsRow['kelas'] : null;
+                }
+            } catch (\Throwable $e) {
+                log_message('debug', 'Gagal membaca profil mahasiswa_ref pada /me: ' . $e->getMessage());
+            }
+        }
 
         return $this->ok([
             'id_user'      => $u->sub,
             'username'     => $u->usr,
             'role'         => $u->role,
             'id_ukm'       => $u->ukm ?? null,
-            'id_mahasiswa' => $u->mhs ?? null,
-            'nim'          => $u->nim ?? null,
+            'id_mahasiswa' => $idMahasiswa,
+            'nim'          => $nim,
+            'nama'         => $nama,
+            'kelas'        => $kelas,
         ]);
     }
 }

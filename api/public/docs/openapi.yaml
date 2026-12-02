@@ -148,13 +148,52 @@ paths:
     get:
       tags: [Autentikasi]
       summary: Data pengguna yang sedang login
+      description: "Mengembalikan profil akun yang sedang login beserta `nama` dan `kelas` dari tabel `mahasiswa_ref` apabila akun terhubung ke data mahasiswa (jika tidak, `nama` dan `kelas` bernilai `null`)."
       responses:
         "200":
           description: Berhasil
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/Success'
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message:
+                    type: string
+                    example: Berhasil
+                  data:
+                    $ref: '#/components/schemas/MeData'
+              examples:
+                mahasiswa:
+                  summary: Akun mahasiswa terhubung ke mahasiswa_ref
+                  value:
+                    status: success
+                    message: Berhasil
+                    data:
+                      id_user: 4
+                      username: putri_mashita
+                      role: mahasiswa
+                      id_ukm: null
+                      id_mahasiswa: 5
+                      nim: "2405181127"
+                      nama: PUTRI MASHITA NURIYADI
+                      kelas: TRPL 5B
+                admin:
+                  summary: Akun admin/pengurus tanpa relasi mahasiswa_ref
+                  value:
+                    status: success
+                    message: Berhasil
+                    data:
+                      id_user: 1
+                      username: admin
+                      role: admin
+                      id_ukm: null
+                      id_mahasiswa: null
+                      nim: null
+                      nama: null
+                      kelas: null
         "401":
           $ref: '#/components/responses/Unauthorized'
 
@@ -826,6 +865,41 @@ components:
               type: integer
               minimum: 1
               example: 1
+    MeData:
+      type: object
+      properties:
+        id_user:
+          type: integer
+          example: 4
+        username:
+          type: string
+          example: putri_mashita
+        role:
+          type: string
+          enum: [admin, pengurus, mahasiswa]
+          example: mahasiswa
+        id_ukm:
+          type: integer
+          nullable: true
+          example: null
+        id_mahasiswa:
+          type: integer
+          nullable: true
+          example: 5
+        nim:
+          type: string
+          nullable: true
+          example: "2405181127"
+        nama:
+          type: string
+          nullable: true
+          description: "Nama mahasiswa dari tabel mahasiswa_ref (null jika akun tidak terhubung ke mahasiswa_ref)"
+          example: PUTRI MASHITA NURIYADI
+        kelas:
+          type: string
+          nullable: true
+          description: "Kelas mahasiswa dari tabel mahasiswa_ref (null jika akun tidak terhubung ke mahasiswa_ref)"
+          example: TRPL 5B
     RegisterInput:
       type: object
       required: [nim, username, password]

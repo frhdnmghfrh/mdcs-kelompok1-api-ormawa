@@ -1,5 +1,6 @@
 <?php
 
+use App\Controllers\Api\V1\Auth;
 use App\Controllers\Api\V1\Ukm;
 use App\Libraries\AuthContext;
 use App\Libraries\MahasiswaApiService;
@@ -223,6 +224,162 @@ final class OrmawaIntegrationTest extends CIUnitTestCase
         $resSpec->assertSee('/ukm/{id}/anggota');
         $resSpec->assertSee('/users');
         $resSpec->assertSee('enum: [UKM, LPM, HMPS, Eksekutif, Legislatif]');
+        $resSpec->assertSee('MeData:');
+    }
+
+    public function testAuthMeReturnsNamaAndKelasWhenMahasiswaRefExistsAndNullWhenAbsent(): void
+    {
+        $mahasiswaStore = [
+            [
+                'id_mahasiswa' => 5,
+                'nim'          => '2405181127',
+                'nama'         => 'PUTRI MASHITA NURIYADI',
+                'kelas'        => 'TRPL 5B',
+            ],
+        ];
+
+        $makeMockDb = function (array $rows): BaseConnection {
+            $whereState = [];
+
+            $mockDb = $this->createMock(BaseConnection::class);
+            $mockDb->method('table')->willReturnCallback(function (string $table) use ($rows, &$whereState): BaseBuilder {
+                $whereState = [];
+                $builder    = $this->createMock(BaseBuilder::class);
+                $builder->method('select')->willReturnSelf();
+                $builder->method('where')->willReturnCallback(static function ($key, $val = null) use (&$whereState, $builder) {
+                    if (is_array($key)) {
+                        foreach ($key as $k => $v) {
+                            $whereState[$k] = $v;
+                        }
+                    } else {
+                        $whereState[(string) $key] = $val;
+                    }
+                    return $builder;
+                });
+                $builder->method('get')->willReturnCallback(function () use ($rows, &$whereState): ResultInterface {
+                    $matched = array_values(array_filter($rows, static function (array $r) use ($whereState): bool {
+                        foreach ($whereState as $col => $val) {
+                            if (! array_key_exists($col, $r) || (string) $r[$col] !== (string) $val) {
+                                return false;
+                            }
+                        }
+                        return true;
+                    }));
+
+                    $res = $this->createMock(ResultInterface::class);
+                    $res->method('getRowArray')->willReturn($matched[0] ?? null);
+
+                    return $res;
+                });
+
+                return $builder;
+            });
+
+            return $mockDb;
+        };
+
+        $makeAuthCtrl = static function (BaseConnection $db): Auth {
+            $req  = new IncomingRequest(new App(), new URI('http://localhost/api/v1/me'), null, new UserAgent());
+            $ctrl = new class ($db) extends Auth {
+                private BaseConnection $testDb;
+
+                public function __construct(BaseConnection $db)
+                {
+                    $this->testDb = $db;
+                }
+
+                protected function db(?string $overrideGroup = null): BaseConnection
+                {
+                    return $this->testDb;
+                }
+            };
+            $ctrl->initController($req, new Response(new App()), Services::logger());
+
+            return $ctrl;
+        };
+
+        try {
+            // 1. Mahasiswa dengan id_mahasiswa ada di mahasiswa_ref -> mengembalikan nama & kelas
+            AuthContext::$user = (object) [
+                'sub'  => 4,
+                'role' => 'mahasiswa',
+                'ukm'  => null,
+                'mhs'  => 5,
+                'nim'  => '2405181127',
+                'usr'  => 'putri_mashita',
+            ];
+
+            $resMhs  = $makeAuthCtrl($makeMockDb($mahasiswaStore))->me();
+            $bodyMhs = json_decode((string) $resMhs->getBody(), true);
+
+            $this->assertSame(200, $resMhs->getStatusCode());
+            $this->assertSame('success', $bodyMhs['status']);
+            $this->assertSame(4, $bodyMhs['data']['id_user']);
+            $this->assertSame('putri_mashita', $bodyMhs['data']['username']);
+            $this->assertSame('mahasiswa', $bodyMhs['data']['role']);
+            $this->assertNull($bodyMhs['data']['id_ukm']);
+            $this->assertSame(5, $bodyMhs['data']['id_mahasiswa']);
+            $this->assertSame('2405181127', $bodyMhs['data']['nim']);
+            $this->assertSame('PUTRI MASHITA NURIYADI', $bodyMhs['data']['nama']);
+            $this->assertSame('TRPL 5B', $bodyMhs['data']['kelas']);
+
+            // 2. Mahasiswa dengan relasi NIM (id_mahasiswa null di JWT) -> tetap menemukan nama & kelas
+            AuthContext::$user = (object) [
+                'sub'  => 6,
+                'role' => 'mahasiswa',
+                'ukm'  => null,
+                'mhs'  => null,
+                'nim'  => '2405181127',
+                'usr'  => '2405181127',
+            ];
+
+            $resNim  = $makeAuthCtrl($makeMockDb($mahasiswaStore))->me();
+            $bodyNim = json_decode((string) $resNim->getBody(), true);
+
+            $this->assertSame(200, $resNim->getStatusCode());
+            $this->assertSame(5, $bodyNim['data']['id_mahasiswa']);
+            $this->assertSame('PUTRI MASHITA NURIYADI', $bodyNim['data']['nama']);
+            $this->assertSame('TRPL 5B', $bodyNim['data']['kelas']);
+
+            // 3. Admin tanpa id_mahasiswa / nim -> tetap 200 OK dengan nama: null dan kelas: null
+            AuthContext::$user = (object) [
+                'sub'  => 1,
+                'role' => 'admin',
+                'ukm'  => null,
+                'mhs'  => null,
+                'nim'  => null,
+                'usr'  => 'admin',
+            ];
+
+            $resAdmin  = $makeAuthCtrl($makeMockDb($mahasiswaStore))->me();
+            $bodyAdmin = json_decode((string) $resAdmin->getBody(), true);
+
+            $this->assertSame(200, $resAdmin->getStatusCode());
+            $this->assertSame('success', $bodyAdmin['status']);
+            $this->assertArrayHasKey('nama', $bodyAdmin['data']);
+            $this->assertArrayHasKey('kelas', $bodyAdmin['data']);
+            $this->assertNull($bodyAdmin['data']['nama']);
+            $this->assertNull($bodyAdmin['data']['kelas']);
+
+            // 4. User dengan id_mahasiswa yang tidak ada di mahasiswa_ref -> tetap 200 OK dengan nama & kelas null
+            AuthContext::$user = (object) [
+                'sub'  => 99,
+                'role' => 'mahasiswa',
+                'ukm'  => null,
+                'mhs'  => 9999,
+                'nim'  => null,
+                'usr'  => 'mhs_hilang',
+            ];
+
+            $resMissing  = $makeAuthCtrl($makeMockDb($mahasiswaStore))->me();
+            $bodyMissing = json_decode((string) $resMissing->getBody(), true);
+
+            $this->assertSame(200, $resMissing->getStatusCode());
+            $this->assertNull($bodyMissing['data']['nama']);
+            $this->assertNull($bodyMissing['data']['kelas']);
+        } finally {
+            AuthContext::$user = null;
+        }
     }
 
     public function testUkmCreateUpdateAndFilterAllowFiveOrmawaCategories(): void

@@ -86,9 +86,111 @@
                         "v1",
                         "me"
                     ]
-                }
+                },
+                "description": "Mengembalikan data user login (id_user, username, role, id_ukm, id_mahasiswa, nim, nama, kelas). Field nama dan kelas diambil dari tabel mahasiswa_ref (bernilai null jika akun tidak terhubung ke mahasiswa_ref, mis. admin/pengurus)."
             },
-            "response": []
+            "response": [
+                {
+                    "name": "200 OK - Mahasiswa (dengan nama & kelas)",
+                    "originalRequest": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "http://localhost:8080/api/v1/me",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8080",
+                            "path": [
+                                "api",
+                                "v1",
+                                "me"
+                            ]
+                        },
+                        "description": "Mengembalikan data user login (id_user, username, role, id_ukm, id_mahasiswa, nim, nama, kelas). Field nama dan kelas diambil dari tabel mahasiswa_ref (bernilai null jika akun tidak terhubung ke mahasiswa_ref, mis. admin/pengurus)."
+                    },
+                    "status": "OK",
+                    "code": 200,
+                    "_postman_previewlanguage": "json",
+                    "header": [
+                        {
+                            "key": "Content-Type",
+                            "value": "application/json; charset=UTF-8"
+                        }
+                    ],
+                    "body": "{\n    \"status\": \"success\",\n    \"message\": \"Berhasil\",\n    \"data\": {\n        \"id_user\": 4,\n        \"username\": \"putri_mashita\",\n        \"role\": \"mahasiswa\",\n        \"id_ukm\": null,\n        \"id_mahasiswa\": 5,\n        \"nim\": \"2405181127\",\n        \"nama\": \"PUTRI MASHITA NURIYADI\",\n        \"kelas\": \"TRPL 5B\"\n    }\n}"
+                },
+                {
+                    "name": "200 OK - Admin/Pengurus (nama & kelas null)",
+                    "originalRequest": {
+                        "auth": {
+                            "type": "bearer",
+                            "bearer": [
+                                {
+                                    "key": "token",
+                                    "value": "{{token}}",
+                                    "type": "string"
+                                }
+                            ]
+                        },
+                        "method": "GET",
+                        "header": [],
+                        "body": {
+                            "mode": "raw",
+                            "raw": "{}",
+                            "options": {
+                                "raw": {
+                                    "language": "json"
+                                }
+                            }
+                        },
+                        "url": {
+                            "raw": "http://localhost:8080/api/v1/me",
+                            "protocol": "http",
+                            "host": [
+                                "localhost"
+                            ],
+                            "port": "8080",
+                            "path": [
+                                "api",
+                                "v1",
+                                "me"
+                            ]
+                        },
+                        "description": "Mengembalikan data user login (id_user, username, role, id_ukm, id_mahasiswa, nim, nama, kelas). Field nama dan kelas diambil dari tabel mahasiswa_ref (bernilai null jika akun tidak terhubung ke mahasiswa_ref, mis. admin/pengurus)."
+                    },
+                    "status": "OK",
+                    "code": 200,
+                    "_postman_previewlanguage": "json",
+                    "header": [
+                        {
+                            "key": "Content-Type",
+                            "value": "application/json; charset=UTF-8"
+                        }
+                    ],
+                    "body": "{\n    \"status\": \"success\",\n    \"message\": \"Berhasil\",\n    \"data\": {\n        \"id_user\": 1,\n        \"username\": \"admin\",\n        \"role\": \"admin\",\n        \"id_ukm\": null,\n        \"id_mahasiswa\": null,\n        \"nim\": null,\n        \"nama\": null,\n        \"kelas\": null\n    }\n}"
+                }
+            ]
         },
         {
             "name": "03 GET Daftar UKM",
