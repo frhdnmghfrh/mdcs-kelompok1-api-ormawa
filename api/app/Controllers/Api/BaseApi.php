@@ -84,6 +84,9 @@ abstract class BaseApi extends BaseController
             }
             return $this->fail('Konflik update: data sudah diubah pengguna lain. Muat ulang data.', 409);
         }
+        if (str_contains($lower, 'uq_kean_satu_ormawa_aktif')) {
+            return $this->fail('Mahasiswa sudah terdaftar aktif di organisasi lain. Keluar terlebih dahulu sebelum mengaktifkan di organisasi ini.', 409);
+        }
         if (
             str_contains($lower, 'duplicate key value violates unique constraint')
             || (str_contains($lower, 'update or delete on table') && str_contains($lower, 'foreign key constraint'))

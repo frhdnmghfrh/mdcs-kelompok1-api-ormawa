@@ -288,6 +288,49 @@ paths:
                 $ref: '#/components/schemas/Success'
         "401":
           $ref: '#/components/responses/Unauthorized'
+    post:
+      tags: [Data pendukung]
+      summary: Tambah atau cari jabatan secara dinamis (admin atau pengurus)
+      description: "Find-or-create jabatan berdasarkan `LOWER(TRIM(nama_jabatan))`. Mengembalikan **201** jika jabatan baru dibuat, atau **200** jika jabatan dengan nama yang sama sudah tersedia. Role `mahasiswa` ditolak dengan **403**."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JabatanInput'
+      responses:
+        "200":
+          description: Jabatan sudah tersedia (mengembalikan data eksisting)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+              example:
+                status: success
+                message: Jabatan sudah tersedia
+                data:
+                  id_jabatan: 1
+                  nama_jabatan: Ketua
+                  is_pengurus: 1
+        "201":
+          description: Jabatan baru berhasil dibuat
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+              example:
+                status: success
+                message: Jabatan berhasil dibuat
+                data:
+                  id_jabatan: 24
+                  nama_jabatan: Koordinator Riset
+                  is_pengurus: 1
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "403":
+          $ref: '#/components/responses/Forbidden'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
 
   /ukm:
     get:
@@ -661,7 +704,18 @@ paths:
         "404":
           $ref: '#/components/responses/NotFound'
         "409":
-          $ref: '#/components/responses/Conflict'
+          description: Konflik keanggotaan (sudah terdaftar di UKM ini atau masih aktif di Ormawa lain)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                status: error
+                message: Mahasiswa sudah terdaftar aktif di HMPS. Keluar terlebih dahulu sebelum mendaftar ke organisasi lain.
+                data: null
+                errors:
+                  id_ukm_aktif: 14
+                  nama_ukm_aktif: HMPS
         "422":
           $ref: '#/components/responses/Unprocessable'
         "503":
@@ -672,8 +726,8 @@ paths:
       - $ref: '#/components/parameters/Id'
     put:
       tags: [Anggota]
-      summary: Ubah divisi, jabatan, atau status anggota — termasuk persetujuan pending ke aktif/ditolak (admin atau pengurus UKM tersebut)
-      description: "Memakai stored procedure sp_update_keanggotaan dengan optimistic locking. Id pada path adalah id_keanggotaan. Mendukung perubahan status `pending` -> `aktif` (setujui), `pending` -> `ditolak`, `nonaktif`, atau `keluar`."
+      summary: Ubah divisi, jabatan (id_jabatan atau nama_jabatan dinamis), atau status anggota (admin atau pengurus UKM tersebut)
+      description: "Memakai stored procedure sp_update_keanggotaan dengan optimistic locking. Id pada path adalah id_keanggotaan. Mendukung perubahan status `pending` -> `aktif` (setujui), `pending` -> `ditolak`, `nonaktif`, atau `keluar`. Jika status diubah menjadi `aktif` sementara mahasiswa masih `aktif` di Ormawa lain, API mengembalikan **409 Conflict** beserta `errors.id_ukm_aktif` dan `errors.nama_ukm_aktif`. Admin/pengurus dapat mengirim `id_jabatan` ATAU `nama_jabatan` (+ opsional `is_pengurus`) untuk auto find-or-create jabatan."
       requestBody:
         required: true
         content:
@@ -694,7 +748,18 @@ paths:
         "404":
           $ref: '#/components/responses/NotFound'
         "409":
-          $ref: '#/components/responses/Conflict'
+          description: Konflik versi optimistic locking atau mahasiswa masih aktif di Ormawa lain (`id_ukm_aktif`, `nama_ukm_aktif`)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                status: error
+                message: Mahasiswa sudah terdaftar aktif di HMPS. Keluar terlebih dahulu sebelum mengaktifkan di organisasi lain.
+                data: null
+                errors:
+                  id_ukm_aktif: 14
+                  nama_ukm_aktif: HMPS
         "422":
           $ref: '#/components/responses/Unprocessable'
     delete:
@@ -997,6 +1062,23 @@ components:
           type: integer
           enum: [0, 1]
           default: 1
+    JabatanInput:
+      type: object
+      required: [nama_jabatan]
+      properties:
+        nama_jabatan:
+          type: string
+          minLength: 2
+          maxLength: 100
+          example: Koordinator Riset
+        is_pengurus:
+          oneOf:
+            - type: integer
+              enum: [0, 1]
+            - type: boolean
+          default: 0
+          description: "Opsional: 1/true jika termasuk pengurus inti, 0/false jika anggota biasa (default 0)"
+          example: 1
     AnggotaInput:
       type: object
       required: [nim]
@@ -1015,6 +1097,21 @@ components:
           nullable: true
           description: "Opsional (hanya untuk admin/pengurus; default jabatan Anggota). Diabaikan untuk role mahasiswa."
           example: 5
+        nama_jabatan:
+          type: string
+          nullable: true
+          minLength: 2
+          maxLength: 100
+          description: "Opsional (hanya untuk admin/pengurus): auto find-or-create di tabel jabatan jika id_jabatan tidak dikirim. Diabaikan untuk role mahasiswa."
+          example: Koordinator Riset
+        is_pengurus:
+          oneOf:
+            - type: integer
+              enum: [0, 1]
+            - type: boolean
+          default: 0
+          description: "Opsional: dipakai saat nama_jabatan baru dibuat oleh admin/pengurus (default 0)."
+          example: 1
         nama:
           type: string
           nullable: true
@@ -1027,14 +1124,31 @@ components:
           example: TRPL 5B
     AnggotaUpdate:
       type: object
-      required: [id_jabatan, status, version]
+      required: [status, version]
+      description: "Wajib mengirim minimal salah satu dari id_jabatan atau nama_jabatan (+ opsional is_pengurus)."
       properties:
         id_divisi:
           type: integer
           nullable: true
         id_jabatan:
           type: integer
+          nullable: true
           example: 5
+        nama_jabatan:
+          type: string
+          nullable: true
+          minLength: 2
+          maxLength: 100
+          description: "Alternatif id_jabatan: auto find-or-create di tabel jabatan (case-insensitive)."
+          example: Koordinator Acara
+        is_pengurus:
+          oneOf:
+            - type: integer
+              enum: [0, 1]
+            - type: boolean
+          default: 0
+          description: "Opsional: dipakai saat nama_jabatan baru dibuat (default 0)."
+          example: 1
         status:
           type: string
           enum: [pending, aktif, nonaktif, keluar, ditolak]

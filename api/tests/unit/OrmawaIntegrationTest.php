@@ -2,6 +2,7 @@
 
 use App\Controllers\Api\V1\Anggota;
 use App\Controllers\Api\V1\Auth;
+use App\Controllers\Api\V1\Jabatan;
 use App\Controllers\Api\V1\Ukm;
 use App\Libraries\AuthContext;
 use App\Libraries\MahasiswaApiService;
@@ -228,6 +229,498 @@ final class OrmawaIntegrationTest extends CIUnitTestCase
         $resSpec->assertSee('enum: [UKM, LPM, HMPS, Eksekutif, Legislatif]');
         $resSpec->assertSee('enum: [pending, aktif, nonaktif, keluar, ditolak]');
         $resSpec->assertSee('MeData:');
+        $resSpec->assertSee('JabatanInput:');
+        $resSpec->assertSee('id_ukm_aktif');
+    }
+
+    public function testSingleActiveOrmawaConflict409AndAllowedAfterNonaktif(): void
+    {
+        $ukmRows = [
+            ['id_ukm' => 1, 'nama_ukm' => 'Neraca', 'status' => 'aktif'],
+            ['id_ukm' => 2, 'nama_ukm' => 'HMPS', 'status' => 'aktif'],
+            ['id_ukm' => 3, 'nama_ukm' => 'DPM', 'status' => 'aktif'],
+        ];
+        $jabatanRows = [
+            ['id_jabatan' => 5, 'nama_jabatan' => 'Anggota', 'is_pengurus' => 0],
+        ];
+        $anggotaStore = [
+            10 => [
+                'id_keanggotaan' => 10,
+                'id_mahasiswa'   => 21,
+                'nim'            => '2405181127',
+                'nama'           => 'PUTRI MASHITA NURIYADI',
+                'kelas'          => 'TRPL 5B',
+                'id_ukm'         => 1,
+                'nama_ukm'       => 'Neraca',
+                'id_divisi'      => null,
+                'id_jabatan'     => 5,
+                'nama_jabatan'   => 'Anggota',
+                'is_pengurus'    => 0,
+                'status'         => 'aktif',
+                'version'        => 1,
+            ],
+            11 => [
+                'id_keanggotaan' => 11,
+                'id_mahasiswa'   => 21,
+                'nim'            => '2405181127',
+                'nama'           => 'PUTRI MASHITA NURIYADI',
+                'kelas'          => 'TRPL 5B',
+                'id_ukm'         => 2,
+                'nama_ukm'       => 'HMPS',
+                'id_divisi'      => null,
+                'id_jabatan'     => 5,
+                'nama_jabatan'   => 'Anggota',
+                'is_pengurus'    => 0,
+                'status'         => 'pending',
+                'version'        => 1,
+            ],
+        ];
+        $nextId = 100;
+
+        $mockDb = $this->createMock(BaseConnection::class);
+        $mockDb->method('query')->willReturnCallback(function (string $sql, array $binds = []) use (&$anggotaStore, &$nextId, $ukmRows): ResultInterface {
+            $res = $this->createMock(ResultInterface::class);
+            if (stripos($sql, 'sp_daftar_anggota') !== false) {
+                $id      = $nextId++;
+                $idUkm   = (int) $binds[3];
+                $namaUkm = 'Ormawa ' . $idUkm;
+                foreach ($ukmRows as $u) {
+                    if ($u['id_ukm'] === $idUkm) {
+                        $namaUkm = $u['nama_ukm'];
+                    }
+                }
+                $anggotaStore[$id] = [
+                    'id_keanggotaan' => $id,
+                    'id_mahasiswa'   => 21,
+                    'nim'            => $binds[0],
+                    'nama'           => $binds[1],
+                    'kelas'          => $binds[2],
+                    'id_ukm'         => $idUkm,
+                    'nama_ukm'       => $namaUkm,
+                    'id_divisi'      => $binds[4],
+                    'id_jabatan'     => (int) $binds[5],
+                    'nama_jabatan'   => 'Anggota',
+                    'is_pengurus'    => 0,
+                    'status'         => 'pending',
+                    'version'        => 1,
+                ];
+                $res->method('getRowArray')->willReturn(['p_id_keanggotaan' => $id]);
+                return $res;
+            }
+            if (stripos($sql, 'sp_update_keanggotaan') !== false) {
+                $id = (int) $binds[0];
+                $anggotaStore[$id]['id_divisi']  = $binds[1];
+                $anggotaStore[$id]['id_jabatan'] = (int) $binds[2];
+                $anggotaStore[$id]['status']     = (string) $binds[3];
+                $anggotaStore[$id]['version']    = (int) $binds[4] + 1;
+            }
+            $res->method('getRowArray')->willReturn(null);
+            return $res;
+        });
+
+        $mockDb->method('table')->willReturnCallback(function (string $table) use ($ukmRows, $jabatanRows, &$anggotaStore): BaseBuilder {
+            $conditions = [];
+            $builder    = $this->createMock(BaseBuilder::class);
+
+            $getDataset = static fn (): array => match ($table) {
+                'ukm'                          => $ukmRows,
+                'jabatan'                      => $jabatanRows,
+                'v_anggota_ukm', 'keanggotaan' => array_values($anggotaStore),
+                default                        => [],
+            };
+
+            $filterRows = static function () use ($getDataset, &$conditions): array {
+                return array_values(array_filter($getDataset(), static function (array $row) use ($conditions): bool {
+                    foreach ($conditions as [$col, $val]) {
+                        if (str_ends_with(trim($col), '!=')) {
+                            $field = trim(substr(trim($col), 0, -2));
+                            if (array_key_exists($field, $row) && (string) $row[$field] === (string) $val) {
+                                return false;
+                            }
+                            continue;
+                        }
+                        if (stripos($col, 'LOWER(') !== false) {
+                            $field = trim(str_ireplace(['LOWER(', 'TRIM(', ')'], '', $col));
+                            if (! array_key_exists($field, $row) || strtolower(trim((string) $row[$field])) !== strtolower(trim((string) $val))) {
+                                return false;
+                            }
+                            continue;
+                        }
+                        if (! array_key_exists($col, $row) || (string) $row[$col] !== (string) $val) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }));
+            };
+
+            $builder->method('select')->willReturnSelf();
+            $builder->method('orderBy')->willReturnSelf();
+            $builder->method('where')->willReturnCallback(static function ($key, $val = null) use (&$conditions, $builder) {
+                if (is_array($key)) {
+                    foreach ($key as $k => $v) {
+                        $conditions[] = [(string) $k, $v];
+                    }
+                } else {
+                    $conditions[] = [(string) $key, $val];
+                }
+                return $builder;
+            });
+            $builder->method('countAllResults')->willReturnCallback(static fn (): int => count($filterRows()));
+            $builder->method('get')->willReturnCallback(function () use ($filterRows): ResultInterface {
+                $rows = $filterRows();
+                $res  = $this->createMock(ResultInterface::class);
+                $res->method('getResultArray')->willReturn($rows);
+                $res->method('getRowArray')->willReturn($rows[0] ?? null);
+                return $res;
+            });
+
+            return $builder;
+        });
+
+        $mockMhsSvc = $this->createMock(MahasiswaApiService::class);
+        $mockMhsSvc->method('findByNim')->willReturn([
+            'ok'        => true,
+            'http_code' => 200,
+            'source'    => 'api',
+            'message'   => 'OK',
+            'data'      => ['nim' => '2405181127', 'nama' => 'PUTRI MASHITA NURIYADI', 'kelas' => 'TRPL 5B'],
+            'errors'    => null,
+        ]);
+
+        $makeCtrl = static function (IncomingRequest $req) use ($mockDb, $mockMhsSvc): Anggota {
+            $ctrl = new class ($mockDb, $mockMhsSvc) extends Anggota {
+                private BaseConnection $testDb;
+                private MahasiswaApiService $testMhsSvc;
+
+                public function __construct(BaseConnection $db, MahasiswaApiService $mhsSvc)
+                {
+                    $this->testDb     = $db;
+                    $this->testMhsSvc = $mhsSvc;
+                }
+
+                protected function db(?string $overrideGroup = null): BaseConnection
+                {
+                    return $this->testDb;
+                }
+
+                protected function mahasiswaApiService(): MahasiswaApiService
+                {
+                    return $this->testMhsSvc;
+                }
+            };
+            $ctrl->initController($req, new Response(new App()), Services::logger());
+
+            return $ctrl;
+        };
+
+        try {
+            AuthContext::$user = (object) ['sub' => 1, 'role' => 'admin', 'ukm' => null, 'usr' => 'admin'];
+
+            // 1. POST daftar ke Ormawa 3 saat masih aktif di Ormawa 1 (Neraca) -> 409 Conflict
+            $postReq = new IncomingRequest(new App(), new URI('http://localhost/api/v1/ukm/3/anggota'), json_encode([
+                'nim' => '2405181127',
+            ]), new UserAgent());
+            $postReq->setHeader('Content-Type', 'application/json');
+
+            $postRes  = $makeCtrl($postReq)->create(3);
+            $postBody = json_decode((string) $postRes->getBody(), true);
+            $this->assertSame(409, $postRes->getStatusCode());
+            $this->assertSame(1, $postBody['errors']['id_ukm_aktif']);
+            $this->assertSame('Neraca', $postBody['errors']['nama_ukm_aktif']);
+
+            // 2. PUT ubah keanggotaan pending di Ormawa 2 (id=11) ke 'aktif' saat masih aktif di Ormawa 1 -> 409 Conflict
+            $putReq = new IncomingRequest(new App(), new URI('http://localhost/api/v1/anggota/11'), json_encode([
+                'id_jabatan' => 5,
+                'status'     => 'aktif',
+                'version'    => 1,
+            ]), new UserAgent());
+            $putReq->setHeader('Content-Type', 'application/json');
+
+            $putRes  = $makeCtrl($putReq)->update(11);
+            $putBody = json_decode((string) $putRes->getBody(), true);
+            $this->assertSame(409, $putRes->getStatusCode());
+            $this->assertSame(1, $putBody['errors']['id_ukm_aktif']);
+            $this->assertSame('Neraca', $putBody['errors']['nama_ukm_aktif']);
+
+            // 3. Setelah status di Ormawa lama (id=10) menjadi 'nonaktif', aktivasi di Ormawa 2 (id=11) LOLOS (200)
+            $anggotaStore[10]['status'] = 'nonaktif';
+
+            $putOkReq = new IncomingRequest(new App(), new URI('http://localhost/api/v1/anggota/11'), json_encode([
+                'id_jabatan' => 5,
+                'status'     => 'aktif',
+                'version'    => 1,
+            ]), new UserAgent());
+            $putOkReq->setHeader('Content-Type', 'application/json');
+
+            $putOkRes  = $makeCtrl($putOkReq)->update(11);
+            $putOkBody = json_decode((string) $putOkRes->getBody(), true);
+            $this->assertSame(200, $putOkRes->getStatusCode());
+            $this->assertSame('aktif', $putOkBody['data']['status']);
+
+            // 4. Setelah semua Ormawa lama berstatus 'keluar', POST daftar baru ke Ormawa 3 LOLOS (201 pending)
+            $anggotaStore[11]['status'] = 'keluar';
+
+            $postOkReq = new IncomingRequest(new App(), new URI('http://localhost/api/v1/ukm/3/anggota'), json_encode([
+                'nim' => '2405181127',
+            ]), new UserAgent());
+            $postOkReq->setHeader('Content-Type', 'application/json');
+
+            $postOkRes  = $makeCtrl($postOkReq)->create(3);
+            $postOkBody = json_decode((string) $postOkRes->getBody(), true);
+            $this->assertSame(201, $postOkRes->getStatusCode());
+            $this->assertSame('pending', $postOkBody['data']['status']);
+        } finally {
+            AuthContext::$user = null;
+        }
+    }
+
+    public function testDynamicJabatanFindOrCreateAndPostJabatanEndpoint(): void
+    {
+        $jabatanStore = [
+            1 => ['id_jabatan' => 1, 'nama_jabatan' => 'Ketua', 'is_pengurus' => 1],
+            5 => ['id_jabatan' => 5, 'nama_jabatan' => 'Anggota', 'is_pengurus' => 0],
+        ];
+        $nextJabId    = 24;
+        $lastInsertId = 0;
+        $ukmRows      = [['id_ukm' => 1, 'nama_ukm' => 'Neraca', 'status' => 'aktif']];
+        $anggotaStore = [
+            50 => [
+                'id_keanggotaan' => 50,
+                'id_mahasiswa'   => 21,
+                'nim'            => '2405181127',
+                'nama'           => 'PUTRI MASHITA NURIYADI',
+                'kelas'          => 'TRPL 5B',
+                'id_ukm'         => 1,
+                'nama_ukm'       => 'Neraca',
+                'id_divisi'      => null,
+                'id_jabatan'     => 5,
+                'nama_jabatan'   => 'Anggota',
+                'is_pengurus'    => 0,
+                'status'         => 'pending',
+                'version'        => 1,
+            ],
+        ];
+
+        $mockDb = $this->createMock(BaseConnection::class);
+        $mockDb->method('insertID')->willReturnCallback(static function () use (&$lastInsertId): int {
+            return $lastInsertId;
+        });
+        $mockDb->method('query')->willReturnCallback(function (string $sql, array $binds = []) use (&$anggotaStore, &$jabatanStore): ResultInterface {
+            $res = $this->createMock(ResultInterface::class);
+            if (stripos($sql, 'sp_update_keanggotaan') !== false) {
+                $id    = (int) $binds[0];
+                $jabId = (int) $binds[2];
+                $anggotaStore[$id]['id_divisi']    = $binds[1];
+                $anggotaStore[$id]['id_jabatan']   = $jabId;
+                $anggotaStore[$id]['nama_jabatan'] = $jabatanStore[$jabId]['nama_jabatan'] ?? '';
+                $anggotaStore[$id]['is_pengurus']  = $jabatanStore[$jabId]['is_pengurus'] ?? 0;
+                $anggotaStore[$id]['status']       = (string) $binds[3];
+                $anggotaStore[$id]['version']      = (int) $binds[4] + 1;
+            }
+            $res->method('getRowArray')->willReturn(null);
+            return $res;
+        });
+
+        $mockDb->method('table')->willReturnCallback(function (string $table) use (&$jabatanStore, &$nextJabId, &$lastInsertId, $ukmRows, &$anggotaStore): BaseBuilder {
+            $conditions = [];
+            $builder    = $this->createMock(BaseBuilder::class);
+
+            $getDataset = static fn (): array => match ($table) {
+                'jabatan'                      => array_values($jabatanStore),
+                'ukm'                          => $ukmRows,
+                'v_anggota_ukm', 'keanggotaan' => array_values($anggotaStore),
+                default                        => [],
+            };
+
+            $filterRows = static function () use ($getDataset, &$conditions): array {
+                return array_values(array_filter($getDataset(), static function (array $row) use ($conditions): bool {
+                    foreach ($conditions as [$col, $val]) {
+                        if (str_ends_with(trim($col), '!=')) {
+                            $field = trim(substr(trim($col), 0, -2));
+                            if (array_key_exists($field, $row) && (string) $row[$field] === (string) $val) {
+                                return false;
+                            }
+                            continue;
+                        }
+                        if (stripos($col, 'LOWER(') !== false) {
+                            $field = trim(str_ireplace(['LOWER(', 'TRIM(', ')'], '', $col));
+                            if (! array_key_exists($field, $row) || strtolower(trim((string) $row[$field])) !== strtolower(trim((string) $val))) {
+                                return false;
+                            }
+                            continue;
+                        }
+                        if (! array_key_exists($col, $row) || (string) $row[$col] !== (string) $val) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }));
+            };
+
+            $builder->method('select')->willReturnSelf();
+            $builder->method('orderBy')->willReturnSelf();
+            $builder->method('where')->willReturnCallback(static function ($key, $val = null) use (&$conditions, $builder) {
+                if (is_array($key)) {
+                    foreach ($key as $k => $v) {
+                        $conditions[] = [(string) $k, $v];
+                    }
+                } else {
+                    $conditions[] = [(string) $key, $val];
+                }
+                return $builder;
+            });
+            $builder->method('countAllResults')->willReturnCallback(static fn (): int => count($filterRows()));
+            $builder->method('insert')->willReturnCallback(static function (array $row) use ($table, &$jabatanStore, &$nextJabId, &$lastInsertId): bool {
+                if ($table === 'jabatan') {
+                    $id                = $nextJabId++;
+                    $lastInsertId      = $id;
+                    $jabatanStore[$id] = [
+                        'id_jabatan'   => $id,
+                        'nama_jabatan' => $row['nama_jabatan'],
+                        'is_pengurus'  => (int) $row['is_pengurus'],
+                    ];
+                }
+                return true;
+            });
+            $builder->method('get')->willReturnCallback(function () use ($filterRows): ResultInterface {
+                $rows = $filterRows();
+                $res  = $this->createMock(ResultInterface::class);
+                $res->method('getResultArray')->willReturn($rows);
+                $res->method('getRowArray')->willReturn($rows[0] ?? null);
+                return $res;
+            });
+
+            return $builder;
+        });
+
+        $makeJabatanCtrl = static function (IncomingRequest $req) use ($mockDb): Jabatan {
+            $ctrl = new class ($mockDb) extends Jabatan {
+                private BaseConnection $testDb;
+
+                public function __construct(BaseConnection $db)
+                {
+                    $this->testDb = $db;
+                }
+
+                protected function db(?string $overrideGroup = null): BaseConnection
+                {
+                    return $this->testDb;
+                }
+            };
+            $ctrl->initController($req, new Response(new App()), Services::logger());
+
+            return $ctrl;
+        };
+
+        $makeAnggotaCtrl = static function (IncomingRequest $req) use ($mockDb): Anggota {
+            $ctrl = new class ($mockDb) extends Anggota {
+                private BaseConnection $testDb;
+
+                public function __construct(BaseConnection $db)
+                {
+                    $this->testDb = $db;
+                }
+
+                protected function db(?string $overrideGroup = null): BaseConnection
+                {
+                    return $this->testDb;
+                }
+            };
+            $ctrl->initController($req, new Response(new App()), Services::logger());
+
+            return $ctrl;
+        };
+
+        $prevSecret = getenv('JWT_SECRET');
+        $testSecret = $prevSecret !== false && $prevSecret !== '' ? $prevSecret : 'test_jwt_secret_key_for_phpunit_1234567890';
+        putenv("JWT_SECRET={$testSecret}");
+        $_ENV['JWT_SECRET'] = $testSecret;
+
+        try {
+            AuthContext::$user = (object) ['sub' => 1, 'role' => 'admin', 'ukm' => null, 'usr' => 'admin'];
+
+            // 1. POST /api/v1/jabatan dengan nama baru -> 201 Created + tersimpan dengan is_pengurus = 1
+            $reqNew = new IncomingRequest(new App(), new URI('http://localhost/api/v1/jabatan'), json_encode([
+                'nama_jabatan' => 'Koordinator Riset',
+                'is_pengurus'  => true,
+            ]), new UserAgent());
+            $reqNew->setHeader('Content-Type', 'application/json');
+
+            $resNew  = $makeJabatanCtrl($reqNew)->create();
+            $bodyNew = json_decode((string) $resNew->getBody(), true);
+            $this->assertSame(201, $resNew->getStatusCode());
+            $this->assertSame(24, $bodyNew['data']['id_jabatan']);
+            $this->assertSame('Koordinator Riset', $bodyNew['data']['nama_jabatan']);
+            $this->assertSame(1, $bodyNew['data']['is_pengurus']);
+
+            // 2. POST /api/v1/jabatan dengan nama sama (case-insensitive + spasi) -> 200 OK, reuse id_jabatan = 24
+            $reqDup = new IncomingRequest(new App(), new URI('http://localhost/api/v1/jabatan'), json_encode([
+                'nama_jabatan' => '  koordinator riset  ',
+                'is_pengurus'  => 0,
+            ]), new UserAgent());
+            $reqDup->setHeader('Content-Type', 'application/json');
+
+            $resDup  = $makeJabatanCtrl($reqDup)->create();
+            $bodyDup = json_decode((string) $resDup->getBody(), true);
+            $this->assertSame(200, $resDup->getStatusCode());
+            $this->assertSame(24, $bodyDup['data']['id_jabatan']);
+
+            // 3. PUT /api/v1/anggota/50 memakai nama_jabatan baru (auto-create id_jabatan = 25, is_pengurus = 1)
+            $reqPutDyn = new IncomingRequest(new App(), new URI('http://localhost/api/v1/anggota/50'), json_encode([
+                'nama_jabatan' => 'Koordinator Acara',
+                'is_pengurus'  => 1,
+                'status'       => 'aktif',
+                'version'      => 1,
+            ]), new UserAgent());
+            $reqPutDyn->setHeader('Content-Type', 'application/json');
+
+            $resPutDyn  = $makeAnggotaCtrl($reqPutDyn)->update(50);
+            $bodyPutDyn = json_decode((string) $resPutDyn->getBody(), true);
+            $this->assertSame(200, $resPutDyn->getStatusCode());
+            $this->assertSame(25, $bodyPutDyn['data']['id_jabatan']);
+            $this->assertSame('Koordinator Acara', $bodyPutDyn['data']['nama_jabatan']);
+            $this->assertSame(1, $bodyPutDyn['data']['is_pengurus']);
+
+            // 4. PUT /api/v1/anggota/50 tanpa id_jabatan maupun nama_jabatan -> 422
+            $reqPutEmpty = new IncomingRequest(new App(), new URI('http://localhost/api/v1/anggota/50'), json_encode([
+                'status'  => 'aktif',
+                'version' => 2,
+            ]), new UserAgent());
+            $reqPutEmpty->setHeader('Content-Type', 'application/json');
+
+            $resPutEmpty = $makeAnggotaCtrl($reqPutEmpty)->update(50);
+            $this->assertSame(422, $resPutEmpty->getStatusCode());
+
+            // 5. POST /api/v1/jabatan oleh role mahasiswa lewat HTTP route -> 403 Forbidden
+            $mhsToken = JWT::encode([
+                'iat'  => time(),
+                'exp'  => time() + 3600,
+                'sub'  => 4,
+                'role' => 'mahasiswa',
+                'ukm'  => null,
+                'usr'  => 'putri_mashita',
+            ], $testSecret, 'HS256');
+
+            $resForbidden = $this->withHeaders([
+                'Authorization' => 'Bearer ' . $mhsToken,
+                'Content-Type'  => 'application/json',
+            ])->withBody(json_encode([
+                'nama_jabatan' => 'Jabatan Ilegal',
+                'is_pengurus'  => 1,
+            ]))->post('/api/v1/jabatan');
+
+            $resForbidden->assertStatus(403);
+        } finally {
+            AuthContext::$user = null;
+            if ($prevSecret === false) {
+                putenv('JWT_SECRET');
+                unset($_ENV['JWT_SECRET']);
+            } else {
+                putenv("JWT_SECRET={$prevSecret}");
+                $_ENV['JWT_SECRET'] = $prevSecret;
+            }
+        }
     }
 
     public function testAnggotaPendingRegistrationFilterAndApprovalToAktif(): void

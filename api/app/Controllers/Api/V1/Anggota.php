@@ -31,6 +31,92 @@ class Anggota extends BaseApi
         ];
     }
 
+    /**
+     * Cari id_jabatan default untuk anggota biasa ('Anggota' / is_pengurus = 0).
+     */
+    private function defaultAnggotaJabatanId($db): int
+    {
+        $defaultJab = $db->table('jabatan')
+            ->select('id_jabatan')
+            ->where('LOWER(nama_jabatan)', 'anggota')
+            ->get()->getRowArray();
+
+        if (! $defaultJab) {
+            $defaultJab = $db->table('jabatan')
+                ->select('id_jabatan')
+                ->where('is_pengurus', 0)
+                ->orderBy('id_jabatan', 'ASC')
+                ->get()->getRowArray();
+        }
+
+        return $defaultJab ? (int) $defaultJab['id_jabatan'] : 5;
+    }
+
+    /**
+     * Resolve id_jabatan dari input `id_jabatan` ATAU `nama_jabatan` (+ opsional `is_pengurus`).
+     * Operasi INSERT jabatan baru selalu menggunakan koneksi 'web' (ormawa_api_web).
+     *
+     * @param array<string,mixed> $input
+     *
+     * @return array{ok: bool, id_jabatan: ?int, response: ?\CodeIgniter\HTTP\ResponseInterface}
+     */
+    private function resolveJabatanId(array $input, bool $required, $db): array
+    {
+        $hasId   = isset($input['id_jabatan']) && $input['id_jabatan'] !== '' && $input['id_jabatan'] !== null;
+        $namaJab = isset($input['nama_jabatan']) ? trim((string) $input['nama_jabatan']) : '';
+        $hasNama = $namaJab !== '';
+
+        if ($hasId) {
+            $idJabatan = (int) $input['id_jabatan'];
+            if (! $db->table('jabatan')->where('id_jabatan', $idJabatan)->countAllResults()) {
+                return [
+                    'ok'         => false,
+                    'id_jabatan' => null,
+                    'response'   => $this->fail('Validasi gagal', 422, ['id_jabatan' => 'Jabatan tidak ditemukan.']),
+                ];
+            }
+
+            return ['ok' => true, 'id_jabatan' => $idJabatan, 'response' => null];
+        }
+
+        if ($hasNama) {
+            $isPengurus = Jabatan::parseIsPengurus($input['is_pengurus'] ?? 0);
+            if ($isPengurus === null) {
+                return [
+                    'ok'         => false,
+                    'id_jabatan' => null,
+                    'response'   => $this->fail('Validasi gagal', 422, [
+                        'is_pengurus' => 'Field is_pengurus harus bernilai 0, 1, atau boolean (true/false).',
+                    ]),
+                ];
+            }
+
+            try {
+                $resolved = Jabatan::findOrCreate($this->db('web'), $namaJab, $isPengurus);
+            } catch (\Throwable $e) {
+                return [
+                    'ok'         => false,
+                    'id_jabatan' => null,
+                    'response'   => $this->dbError($e),
+                ];
+            }
+
+            return ['ok' => true, 'id_jabatan' => (int) $resolved['row']['id_jabatan'], 'response' => null];
+        }
+
+        if ($required) {
+            return [
+                'ok'         => false,
+                'id_jabatan' => null,
+                'response'   => $this->fail('Validasi gagal', 422, [
+                    'id_jabatan' => 'id_jabatan atau nama_jabatan wajib diisi.',
+                ]),
+            ];
+        }
+
+        return ['ok' => true, 'id_jabatan' => $this->defaultAnggotaJabatanId($db), 'response' => null];
+    }
+
     // GET /api/v1/ukm/{id}/anggota  (?page=&per_page=&status=&divisi=&q=)
     public function index($idUkm = null)
     {
@@ -85,6 +171,9 @@ class Anggota extends BaseApi
         if (isset($input['nim'])) {
             $input['nim'] = trim((string) $input['nim']);
         }
+        if (isset($input['nama_jabatan'])) {
+            $input['nama_jabatan'] = trim((string) $input['nama_jabatan']);
+        }
 
         // RBAC:
         // - admin: boleh semua UKM
@@ -114,11 +203,12 @@ class Anggota extends BaseApi
         }
 
         $rules = [
-            'nim'        => 'required|regex_match[/^[0-9]{6,20}$/]',
-            'id_divisi'  => 'permit_empty|is_natural_no_zero',
-            'id_jabatan' => 'permit_empty|is_natural_no_zero',
-            'nama'       => 'permit_empty|min_length[2]|max_length[150]',
-            'kelas'      => 'permit_empty|max_length[20]',
+            'nim'          => 'required|regex_match[/^[0-9]{6,20}$/]',
+            'id_divisi'    => 'permit_empty|is_natural_no_zero',
+            'id_jabatan'   => 'permit_empty|is_natural_no_zero',
+            'nama_jabatan' => 'permit_empty|min_length[2]|max_length[100]',
+            'nama'         => 'permit_empty|min_length[2]|max_length[150]',
+            'kelas'        => 'permit_empty|max_length[20]',
         ];
         if (! $this->validateData($input, $rules)) {
             return $this->fail('Validasi gagal', 422, $this->validator->getErrors());
@@ -144,25 +234,17 @@ class Anggota extends BaseApi
             }
         }
 
-        // Tentukan jabatan: mahasiswa selalu mendapat jabatan default 'Anggota' (tidak bisa memilih pengurus)
-        if ($user->role === 'mahasiswa' || empty($input['id_jabatan'])) {
-            $defaultJab = $db->table('jabatan')
-                ->select('id_jabatan')
-                ->where('LOWER(nama_jabatan)', 'anggota')
-                ->get()->getRowArray();
-            if (! $defaultJab) {
-                $defaultJab = $db->table('jabatan')
-                    ->select('id_jabatan')
-                    ->where('is_pengurus', 0)
-                    ->orderBy('id_jabatan', 'ASC')
-                    ->get()->getRowArray();
-            }
-            $idJabatan = $defaultJab ? (int) $defaultJab['id_jabatan'] : 5;
+        // Tentukan jabatan:
+        // - role mahasiswa: selalu dipaksa jabatan default 'Anggota' (tidak boleh buat/pilih jabatan pengurus)
+        // - role admin/pengurus: dukung id_jabatan ATAU nama_jabatan (+ opsional is_pengurus), default 'Anggota'
+        if ($user->role === 'mahasiswa') {
+            $idJabatan = $this->defaultAnggotaJabatanId($db);
         } else {
-            $idJabatan = (int) $input['id_jabatan'];
-            if (! $db->table('jabatan')->where('id_jabatan', $idJabatan)->countAllResults()) {
-                return $this->fail('Validasi gagal', 422, ['id_jabatan' => 'Jabatan tidak ditemukan.']);
+            $jabRes = $this->resolveJabatanId($input, false, $db);
+            if (! $jabRes['ok']) {
+                return $jabRes['response'];
             }
+            $idJabatan = (int) $jabRes['id_jabatan'];
         }
 
         // Ambil & validasi data mahasiswa dari API Mahasiswa (dengan fallback lokal jika diizinkan)
@@ -199,6 +281,24 @@ class Anggota extends BaseApi
                 'Mahasiswa sudah memiliki riwayat keanggotaan pada UKM ini. Perbarui status lewat PUT /api/v1/anggota/' . $existing['id_keanggotaan'],
                 409,
                 ['id_keanggotaan' => (int) $existing['id_keanggotaan'], 'status' => $existing['status']]
+            );
+        }
+
+        // Aturan bisnis: 1 mahasiswa maksimal aktif di 1 Ormawa sekaligus
+        $activeOther = $db->table('v_anggota_ukm')
+            ->select('id_keanggotaan, id_ukm, nama_ukm')
+            ->where(['nim' => $mhs['nim'], 'status' => 'aktif'])
+            ->where('id_ukm !=', $idUkm)
+            ->get()->getRowArray();
+
+        if ($activeOther) {
+            return $this->fail(
+                'Mahasiswa sudah terdaftar aktif di ' . $activeOther['nama_ukm'] . '. Keluar terlebih dahulu sebelum mendaftar ke organisasi lain.',
+                409,
+                [
+                    'id_ukm_aktif'   => (int) $activeOther['id_ukm'],
+                    'nama_ukm_aktif' => $activeOther['nama_ukm'],
+                ]
             );
         }
 
@@ -243,13 +343,13 @@ class Anggota extends BaseApi
         return $this->ok($data, 'Pendaftaran anggota berhasil, menunggu persetujuan pengurus', 201);
     }
 
-    // PUT /api/v1/anggota/{id}  -> sp_update_keanggotaan (optimistic locking; dukung persetujuan pending -> aktif / ditolak)
+    // PUT /api/v1/anggota/{id}  -> sp_update_keanggotaan (optimistic locking; dukung persetujuan pending -> aktif / ditolak & jabatan dinamis)
     public function update($id = null)
     {
         $id = (int) $id;
         $db = $this->db();
 
-        $row = $db->table('keanggotaan')->select('id_keanggotaan, id_ukm')
+        $row = $db->table('keanggotaan')->select('id_keanggotaan, id_mahasiswa, id_ukm')
                   ->where('id_keanggotaan', $id)->get()->getRowArray();
         if (! $row) {
             return $this->fail('Keanggotaan tidak ditemukan', 404);
@@ -259,23 +359,78 @@ class Anggota extends BaseApi
         }
 
         $input = $this->request->getJSON(true) ?? [];
+        if (isset($input['nama_jabatan'])) {
+            $input['nama_jabatan'] = trim((string) $input['nama_jabatan']);
+        }
+
         $rules = [
-            'id_jabatan' => 'required|is_natural_no_zero',
-            'status'     => $this->statusRule(),
-            'version'    => 'required|is_natural_no_zero',
-            'id_divisi'  => 'permit_empty|is_natural_no_zero',
+            'id_jabatan'   => 'permit_empty|is_natural_no_zero',
+            'nama_jabatan' => 'permit_empty|min_length[2]|max_length[100]',
+            'status'       => $this->statusRule(),
+            'version'      => 'required|is_natural_no_zero',
+            'id_divisi'    => 'permit_empty|is_natural_no_zero',
         ];
         if (! $this->validateData($input, $rules, $this->statusMessages())) {
             return $this->fail('Validasi gagal', 422, $this->validator->getErrors());
+        }
+
+        $jabRes = $this->resolveJabatanId($input, true, $db);
+        if (! $jabRes['ok']) {
+            return $jabRes['response'];
+        }
+        $idJabatan = (int) $jabRes['id_jabatan'];
+
+        $idMahasiswa = (int) $row['id_mahasiswa'];
+        $idUkm       = (int) $row['id_ukm'];
+
+        // Aturan bisnis: 1 mahasiswa maksimal aktif di 1 Ormawa sekaligus
+        if ($input['status'] === 'aktif') {
+            $activeOther = $db->table('v_anggota_ukm')
+                ->select('id_keanggotaan, id_ukm, nama_ukm')
+                ->where(['id_mahasiswa' => $idMahasiswa, 'status' => 'aktif'])
+                ->where('id_ukm !=', $idUkm)
+                ->get()->getRowArray();
+
+            if ($activeOther) {
+                return $this->fail(
+                    'Mahasiswa sudah terdaftar aktif di ' . $activeOther['nama_ukm'] . '. Keluar terlebih dahulu sebelum mengaktifkan di organisasi lain.',
+                    409,
+                    [
+                        'id_ukm_aktif'   => (int) $activeOther['id_ukm'],
+                        'nama_ukm_aktif' => $activeOther['nama_ukm'],
+                    ]
+                );
+            }
         }
 
         $divisi = ! empty($input['id_divisi']) ? (int) $input['id_divisi'] : null;
 
         try {
             $db->query('CALL sp_update_keanggotaan(?,?,?,?,?)', [
-                $id, $divisi, (int) $input['id_jabatan'], $input['status'], (int) $input['version'],
+                $id, $divisi, $idJabatan, $input['status'], (int) $input['version'],
             ]);
         } catch (\Throwable $e) {
+            // Tangkap race condition pelanggaran unique index uq_kean_satu_ormawa_aktif (SQLSTATE 23505)
+            $lower = strtolower($e->getMessage());
+            if (str_contains($lower, 'uq_kean_satu_ormawa_aktif') || (string) $e->getCode() === '23505') {
+                $activeOther = $db->table('v_anggota_ukm')
+                    ->select('id_keanggotaan, id_ukm, nama_ukm')
+                    ->where(['id_mahasiswa' => $idMahasiswa, 'status' => 'aktif'])
+                    ->where('id_ukm !=', $idUkm)
+                    ->get()->getRowArray();
+
+                if ($activeOther) {
+                    return $this->fail(
+                        'Mahasiswa sudah terdaftar aktif di ' . $activeOther['nama_ukm'] . '. Keluar terlebih dahulu sebelum mengaktifkan di organisasi lain.',
+                        409,
+                        [
+                            'id_ukm_aktif'   => (int) $activeOther['id_ukm'],
+                            'nama_ukm_aktif' => $activeOther['nama_ukm'],
+                        ]
+                    );
+                }
+            }
+
             return $this->dbError($e);   // 45001 -> 409 konflik versi
         }
 

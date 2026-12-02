@@ -34,6 +34,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1', 'filter' => '
         // Data pendukung
         $routes->get('kategori', 'Master::kategori');
         $routes->get('jabatan', 'Master::jabatan');
+        $routes->post('jabatan', 'Jabatan::create', ['filter' => 'role:admin,pengurus']);
 
         // UKM
         $routes->get('ukm', 'Ukm::index');

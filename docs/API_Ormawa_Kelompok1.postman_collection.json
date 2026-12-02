@@ -1842,7 +1842,7 @@
                         "anggota"
                     ]
                 },
-                "description": "Mendaftarkan anggota baru ke UKM melalui sp_daftar_anggota. Status awal pendaftaran adalah \"pending\" (menunggu persetujuan pengurus/admin lewat PUT /api/v1/anggota/{id})."
+                "description": "Mendaftarkan anggota baru ke UKM (status awal \"pending\"). Admin/pengurus dapat mengirim id_jabatan ATAU nama_jabatan (+ opsional is_pengurus). Ditolak 409 Conflict (errors.id_ukm_aktif, errors.nama_ukm_aktif) jika mahasiswa sudah aktif di Ormawa lain."
             },
             "response": [
                 {
@@ -2114,7 +2114,104 @@
                         "25"
                     ]
                 },
-                "description": "Menyetujui pendaftar berstatus pending menjadi aktif (atau menolak dengan status \"ditolak\") menggunakan optimistic locking version."
+                "description": "Menyetujui pendaftar berstatus pending menjadi aktif (atau menolak dengan status \"ditolak\"). Wajib mengirim id_jabatan atau nama_jabatan (+ opsional is_pengurus). Mengembalikan 409 Conflict (errors.id_ukm_aktif, errors.nama_ukm_aktif) jika mahasiswa masih aktif di Ormawa lain."
+            },
+            "response": []
+        },
+        {
+            "name": "50 POST Buat/Cari Jabatan Dinamis (Admin/Pengurus)",
+            "request": {
+                "auth": {
+                    "type": "bearer",
+                    "bearer": [
+                        {
+                            "key": "token",
+                            "value": "{{token}}",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Accept",
+                        "value": "application/json"
+                    },
+                    {
+                        "key": "X-Client-Type",
+                        "value": "web"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n    \"nama_jabatan\": \"Koordinator Riset\",\n    \"is_pengurus\": 1\n}",
+                    "options": {
+                        "raw": {
+                            "language": "json"
+                        }
+                    }
+                },
+                "url": {
+                    "raw": "{{base_url}}/api/v1/jabatan",
+                    "host": [
+                        "{{base_url}}"
+                    ],
+                    "path": [
+                        "api",
+                        "v1",
+                        "jabatan"
+                    ]
+                },
+                "description": "Find-or-create jabatan berdasarkan LOWER(TRIM(nama_jabatan)) untuk role admin & pengurus. Mengembalikan 201 jika baru dibuat, 200 jika sudah ada, dan 403 untuk role mahasiswa."
+            },
+            "response": []
+        },
+        {
+            "name": "51 PUT Ubah Anggota dengan nama_jabatan Dinamis",
+            "request": {
+                "auth": {
+                    "type": "bearer",
+                    "bearer": [
+                        {
+                            "key": "token",
+                            "value": "{{token}}",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "method": "PUT",
+                "header": [
+                    {
+                        "key": "Accept",
+                        "value": "application/json"
+                    },
+                    {
+                        "key": "X-Client-Type",
+                        "value": "web"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n    \"id_divisi\": 1,\n    \"nama_jabatan\": \"Koordinator Acara\",\n    \"is_pengurus\": 1,\n    \"status\": \"aktif\",\n    \"version\": 1\n}",
+                    "options": {
+                        "raw": {
+                            "language": "json"
+                        }
+                    }
+                },
+                "url": {
+                    "raw": "{{base_url}}/api/v1/anggota/25",
+                    "host": [
+                        "{{base_url}}"
+                    ],
+                    "path": [
+                        "api",
+                        "v1",
+                        "anggota",
+                        "25"
+                    ]
+                },
+                "description": "Memperbarui jabatan anggota memakai nama_jabatan (+ opsional is_pengurus) tanpa harus tahu id_jabatan terlebih dahulu. Ditolak 409 jika status diubah ke aktif sementara mahasiswa masih aktif di Ormawa lain."
             },
             "response": []
         }
