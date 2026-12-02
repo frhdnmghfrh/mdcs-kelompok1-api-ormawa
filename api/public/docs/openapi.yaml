@@ -3,7 +3,7 @@ info:
   title: Web API Ormawa TRPL Polmed
   version: 1.0.0
   description: |
-    Web API data organisasi mahasiswa (UKM dan LPM) — Kelompok 1 (MDCS).
+    Web API data organisasi mahasiswa (UKM, LPM, HMPS, Eksekutif, dan Legislatif) — Kelompok 1 (MDCS).
     Dipakai oleh App Web (admin dan pengurus) dan App Mobile (mahasiswa) dengan database PostgreSQL (Neon).
 
     **Cara mencoba:** jalankan `POST /auth/login`, salin nilai `data.token`, klik tombol **Authorize**, lalu tempel token (tanpa kata `Bearer`).
@@ -253,20 +253,21 @@ paths:
   /ukm:
     get:
       tags: [UKM]
-      summary: Daftar UKM dan LPM (ringkasan, dengan pagination dan filter)
+      summary: Daftar Ormawa — UKM, LPM, HMPS, Eksekutif, dan Legislatif (ringkasan, dengan pagination dan filter)
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PerPage'
         - name: q
           in: query
-          description: Cari berdasarkan nama UKM (case-insensitive)
+          description: Cari berdasarkan nama organisasi (case-insensitive)
           schema:
             type: string
         - name: jenis
           in: query
+          description: Filter berdasarkan jenis organisasi (UKM, LPM, HMPS, Eksekutif, Legislatif)
           schema:
             type: string
-            enum: [UKM, LPM]
+            enum: [UKM, LPM, HMPS, Eksekutif, Legislatif]
         - name: status
           in: query
           schema:
@@ -281,6 +282,8 @@ paths:
                 $ref: '#/components/schemas/ListSuccess'
         "401":
           $ref: '#/components/responses/Unauthorized'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
     post:
       tags: [UKM]
       summary: Tambah UKM (admin)
@@ -760,7 +763,7 @@ components:
           example: 1
         jenis:
           type: string
-          enum: [UKM, LPM]
+          enum: [UKM, LPM, HMPS, Eksekutif, Legislatif]
         nama_ukm:
           type: string
           example: UKM Contoh
@@ -780,7 +783,7 @@ components:
           type: integer
         jenis:
           type: string
-          enum: [UKM, LPM]
+          enum: [UKM, LPM, HMPS, Eksekutif, Legislatif]
         nama_ukm:
           type: string
         deskripsi:

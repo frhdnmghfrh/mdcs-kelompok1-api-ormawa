@@ -6,18 +6,50 @@ use App\Controllers\Api\BaseApi;
 
 class Ukm extends BaseApi
 {
+    public const ALLOWED_JENIS = ['UKM', 'LPM', 'HMPS', 'Eksekutif', 'Legislatif'];
+
+    private function jenisRule(): string
+    {
+        return 'required|in_list[' . implode(',', self::ALLOWED_JENIS) . ']';
+    }
+
+    /**
+     * @return array<string, array<string, string>>
+     */
+    private function jenisMessages(): array
+    {
+        return [
+            'jenis' => [
+                'in_list' => 'Jenis organisasi harus salah satu dari: ' . implode(', ', self::ALLOWED_JENIS) . '.',
+            ],
+        ];
+    }
+
     // GET /api/v1/ukm  (?page=&per_page=&q=&jenis=&status=)
     public function index()
     {
-        $page = max(1, (int) ($this->request->getGet('page') ?? 1));
-        $per  = min(100, max(1, (int) ($this->request->getGet('per_page') ?? 10)));
-        $db   = $this->db();
+        $page  = max(1, (int) ($this->request->getGet('page') ?? 1));
+        $per   = min(100, max(1, (int) ($this->request->getGet('per_page') ?? 10)));
+        $jenis = $this->request->getGet('jenis');
+
+        if ($jenis !== null && trim((string) $jenis) !== '') {
+            $jenis = trim((string) $jenis);
+            if (! in_array($jenis, self::ALLOWED_JENIS, true)) {
+                return $this->fail('Validasi gagal', 422, [
+                    'jenis' => 'Parameter jenis harus salah satu dari: ' . implode(', ', self::ALLOWED_JENIS) . '.',
+                ]);
+            }
+        } else {
+            $jenis = null;
+        }
+
+        $db = $this->db();
 
         $b = $db->table('v_ringkasan_ukm');
         if ($q = $this->request->getGet('q')) {
             $b->like('nama_ukm', $q, 'both', null, true);
         }
-        if ($jenis = $this->request->getGet('jenis')) {
+        if ($jenis !== null) {
             $b->where('jenis', $jenis);
         }
         if ($status = $this->request->getGet('status')) {
@@ -48,7 +80,8 @@ class Ukm extends BaseApi
         }
         return $this->ok($row, 'Detail UKM');
     }
-        // Helper: ambil satu baris UKM lengkap dengan nama kategori
+
+    // Helper: ambil satu baris UKM lengkap dengan nama kategori
     private function ukmRow($db, int $id): ?array
     {
         return $db->table('ukm u')
@@ -64,12 +97,12 @@ class Ukm extends BaseApi
         $input = $this->request->getJSON(true) ?? [];
         $rules = [
             'id_kategori' => 'required|is_natural_no_zero',
-            'jenis'       => 'required|in_list[UKM,LPM]',
+            'jenis'       => $this->jenisRule(),
             'nama_ukm'    => 'required|min_length[2]|max_length[100]',
             'deskripsi'   => 'permit_empty|string',
             'status'      => 'permit_empty|in_list[aktif,nonaktif]',
         ];
-        if (! $this->validateData($input, $rules)) {
+        if (! $this->validateData($input, $rules, $this->jenisMessages())) {
             return $this->fail('Validasi gagal', 422, $this->validator->getErrors());
         }
 
@@ -110,14 +143,14 @@ class Ukm extends BaseApi
         if ($user->role === 'admin') {
             $rules += [
                 'id_kategori' => 'required|is_natural_no_zero',
-                'jenis'       => 'required|in_list[UKM,LPM]',
+                'jenis'       => $this->jenisRule(),
                 'nama_ukm'    => 'required|min_length[2]|max_length[100]',
                 'status'      => 'required|in_list[aktif,nonaktif]',
             ];
             $allowed = ['id_kategori', 'jenis', 'nama_ukm', 'deskripsi', 'status'];
         }
 
-        if (! $this->validateData($input, $rules)) {
+        if (! $this->validateData($input, $rules, $this->jenisMessages())) {
             return $this->fail('Validasi gagal', 422, $this->validator->getErrors());
         }
 

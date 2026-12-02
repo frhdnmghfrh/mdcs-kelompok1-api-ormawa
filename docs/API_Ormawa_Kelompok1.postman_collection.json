@@ -4,7 +4,8 @@
         "name": "API_Ormawa_Kelompok1",
         "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
         "_exporter_id": "58620547",
-        "_collection_link": "https://go.postman.co/collection/58620547-4ee1719a-12b8-4897-87d9-0eeabda14539?source=collection_link"
+        "_collection_link": "https://go.postman.co/collection/58620547-4ee1719a-12b8-4897-87d9-0eeabda14539?source=collection_link",
+        "description": "Koleksi Postman Web API Ormawa TRPL Polmed (Kelompok 1 - MDCS). Mendukung 5 kategori jenis Ormawa: UKM, LPM, HMPS, Eksekutif, dan Legislatif."
     },
     "item": [
         {
@@ -1760,6 +1761,100 @@
                         ""
                     ]
                 }
+            },
+            "response": []
+        },
+        {
+            "name": "46 GET Filter Ormawa per Jenis (UKM/LPM/HMPS/Eksekutif/Legislatif)",
+            "request": {
+                "auth": {
+                    "type": "bearer",
+                    "bearer": [
+                        {
+                            "key": "token",
+                            "value": "{{token}}",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "method": "GET",
+                "header": [
+                    {
+                        "key": "Accept",
+                        "value": "application/json"
+                    },
+                    {
+                        "key": "X-Client-Type",
+                        "value": "web"
+                    }
+                ],
+                "url": {
+                    "raw": "{{base_url}}/api/v1/ukm?jenis=HMPS",
+                    "host": [
+                        "{{base_url}}"
+                    ],
+                    "path": [
+                        "api",
+                        "v1",
+                        "ukm"
+                    ],
+                    "query": [
+                        {
+                            "key": "jenis",
+                            "value": "HMPS",
+                            "description": "Nilai yang diizinkan: UKM, LPM, HMPS, Eksekutif, Legislatif"
+                        }
+                    ]
+                },
+                "description": "Filter daftar Ormawa berdasarkan jenis. Nilai valid: UKM, LPM, HMPS, Eksekutif, Legislatif. Nilai di luar daftar mengembalikan 422."
+            },
+            "response": []
+        },
+        {
+            "name": "47 POST Tambah Ormawa (HMPS/Eksekutif/Legislatif)",
+            "request": {
+                "auth": {
+                    "type": "bearer",
+                    "bearer": [
+                        {
+                            "key": "token",
+                            "value": "{{token}}",
+                            "type": "string"
+                        }
+                    ]
+                },
+                "method": "POST",
+                "header": [
+                    {
+                        "key": "Accept",
+                        "value": "application/json"
+                    },
+                    {
+                        "key": "X-Client-Type",
+                        "value": "web"
+                    }
+                ],
+                "body": {
+                    "mode": "raw",
+                    "raw": "{\n    \"id_kategori\": 6,\n    \"jenis\": \"HMPS\",\n    \"nama_ukm\": \"HMPS TRPL\",\n    \"deskripsi\": \"Himpunan Mahasiswa Program Studi TRPL\",\n    \"status\": \"aktif\"\n}",
+                    "options": {
+                        "raw": {
+                            "language": "json"
+                        }
+                    }
+                },
+                "url": {
+                    "raw": "{{base_url}}/api/v1/ukm",
+                    "host": [
+                        "{{base_url}}"
+                    ],
+                    "path": [
+                        "api",
+                        "v1",
+                        "ukm"
+                    ]
+                },
+                "description": "Tambah Ormawa baru (khusus admin). Field jenis mendukung 5 kategori: UKM, LPM, HMPS, Eksekutif, Legislatif."
             },
             "response": []
         }

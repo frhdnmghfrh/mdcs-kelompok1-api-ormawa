@@ -1,6 +1,6 @@
 # Web API Ormawa TRPL Polmed
 
-Web API data organisasi mahasiswa (UKM dan LPM) untuk proyek akhir Manajemen Database Client Server (PLMKB502), Kelompok 1. API ini menghubungkan **App Web** (admin dan pengurus) dan **App Mobile** (mahasiswa) ke satu database PostgreSQL (Neon). Kedua aplikasi tidak mengakses database secara langsung.
+Web API data organisasi mahasiswa (UKM, LPM, HMPS, Eksekutif, dan Legislatif) untuk proyek akhir Manajemen Database Client Server (PLMKB502), Kelompok 1. API ini menghubungkan **App Web** (admin dan pengurus) dan **App Mobile** (mahasiswa) ke satu database PostgreSQL (Neon). Kedua aplikasi tidak mengakses database secara langsung.
 
 - Framework: CodeIgniter 4 (PHP 8.2+)
 - Database: PostgreSQL / Neon (`neondb`, SSL `sslmode=require`)
