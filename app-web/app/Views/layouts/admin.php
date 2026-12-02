@@ -85,6 +85,14 @@
             <span>Data UKM &amp; LPM</span>
         </a>
 
+        <?php if (! empty($isAdmin)): ?>
+            <a href="<?= site_url('users') ?>"
+               class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors <?= ($activeMenu ?? '') === 'users' ? 'bg-brand-50 text-brand-800 font-semibold ring-1 ring-brand-200/70' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' ?>">
+                <i data-lucide="user-cog" class="w-4 h-4 <?= ($activeMenu ?? '') === 'users' ? 'text-brand-700' : 'text-slate-400' ?>"></i>
+                <span>Kelola Pengguna</span>
+            </a>
+        <?php endif; ?>
+
         <?php if (! empty($isPengurus) && ! empty($managedUkmId)): ?>
             <a href="<?= site_url('ukm/' . $managedUkmId) ?>"
                class="flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors <?= ($activeMenu ?? '') === 'my_ukm' ? 'bg-brand-50 text-brand-800 font-semibold ring-1 ring-brand-200/70' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' ?>">
@@ -282,16 +290,16 @@
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1.5">Base URL Web API</label>
                 <input type="url" name="api_base_url" id="apiBaseUrlInput" value="<?= esc($apiBaseUrl) ?>" required
-                       placeholder="http://localhost:8080/api/v1"
+                       placeholder="https://mdcs-kelompok1-api-ormawa.onrender.com/api/v1"
                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600">
                 <div class="mt-2 flex flex-wrap gap-1.5">
+                    <button type="button" onclick="document.getElementById('apiBaseUrlInput').value='https://mdcs-kelompok1-api-ormawa.onrender.com/api/v1'"
+                            class="px-2.5 py-1 rounded-lg text-[11px] font-mono bg-brand-50 text-brand-800 border border-brand-200 hover:bg-brand-100">
+                        Online: Render API
+                    </button>
                     <button type="button" onclick="document.getElementById('apiBaseUrlInput').value='http://localhost:8080/api/v1'"
                             class="px-2.5 py-1 rounded-lg text-[11px] font-mono bg-slate-100 text-slate-700 hover:bg-slate-200">
                         Lokal: localhost:8080
-                    </button>
-                    <button type="button" onclick="document.getElementById('apiBaseUrlInput').value='http://192.168.100.20:8080/api/v1'"
-                            class="px-2.5 py-1 rounded-lg text-[11px] font-mono bg-slate-100 text-slate-700 hover:bg-slate-200">
-                        WiFi Farah: 192.168.100.20:8080
                     </button>
                 </div>
             </div>

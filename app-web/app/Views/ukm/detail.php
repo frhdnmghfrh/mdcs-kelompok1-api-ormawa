@@ -240,17 +240,33 @@
 <!-- ================= TAB 2: PENGURUS & ANGGOTA ================= -->
 <?php if ($tab === 'anggota'): ?>
     <div class="space-y-4">
-        <!-- Info integrasi pendaftaran baru -->
-        <div class="p-3.5 rounded-xl bg-sky-50 border border-sky-200/80 text-sky-900 text-xs flex items-start gap-2.5">
-            <i data-lucide="info" class="w-4 h-4 text-sky-600 shrink-0 mt-0.5"></i>
-            <div>
-                Pengelolaan jabatan pengurus, penempatan divisi, status keanggotaan (<span class="font-mono">sp_update_keanggotaan</span>), dan pengeluaran anggota (<span class="font-mono">sp_keluar_ukm</span>) sudah aktif dengan <em>optimistic locking</em>. Fitur pendaftaran anggota baru berbasis NIM akan tersambung otomatis saat endpoint API Mahasiswa tersedia.
+        <!-- Header & Tombol Daftarkan Anggota Baru -->
+        <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="text-sm font-bold text-slate-900">Pengurus &amp; Anggota Organisasi</h2>
+                    <p class="text-xs text-slate-500">
+                        Pendaftaran via NIM tersambung ke <strong>API Mahasiswa</strong> (<span class="font-mono">sp_daftar_anggota</span>); ubah &amp; keluar memakai <em>optimistic locking</em>.
+                    </p>
+                </div>
+                <?php if (! empty($canManage)): ?>
+                    <?php if (($ukm['status'] ?? '') === 'aktif'): ?>
+                        <button type="button" onclick="openModalById('createAnggotaModal')"
+                                class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold shadow-xs transition-colors shrink-0">
+                            <i data-lucide="user-plus" class="w-4 h-4"></i>
+                            Daftarkan Anggota (NIM)
+                        </button>
+                    <?php else: ?>
+                        <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-medium shrink-0">
+                            <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+                            UKM Nonaktif — pendaftaran ditutup
+                        </span>
+                    <?php endif; ?>
+                <?php endif; ?>
             </div>
-        </div>
 
-        <!-- Filter Anggota -->
-        <div class="bg-white rounded-2xl border border-slate-200/90 p-4 sm:p-5 shadow-2xs">
-            <form action="<?= site_url("ukm/{$idUkm}") ?>" method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3">
+            <!-- Filter Anggota -->
+            <form action="<?= site_url("ukm/{$idUkm}") ?>" method="get" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 pt-3 border-t border-slate-100">
                 <input type="hidden" name="tab" value="anggota">
 
                 <div class="lg:col-span-4 relative">
@@ -819,6 +835,88 @@
     </div>
 </div>
 
+<!-- Modal Daftarkan Anggota Baru (POST /ukm/{id}/anggota + API Mahasiswa) -->
+<div id="createAnggotaModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div>
+                <h3 class="text-base font-bold text-slate-900">Daftarkan Anggota Baru</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Mengirim <span class="font-mono">POST /api/v1/ukm/<?= $idUkm ?>/anggota</span> (<span class="font-mono">sp_daftar_anggota</span>)</p>
+            </div>
+            <button type="button" onclick="closeModalById('createAnggotaModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+
+        <form action="<?= site_url("ukm/{$idUkm}/anggota") ?>" method="post" class="p-6 space-y-4">
+            <?= csrf_field() ?>
+
+            <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">NIM Mahasiswa <span class="text-rose-500">*</span></label>
+                <input type="text" name="nim" value="<?= esc((string) ($oldInput['nim'] ?? '')) ?>" required
+                       inputmode="numeric" pattern="[0-9]{6,20}" placeholder="Contoh: 2305181001"
+                       class="w-full px-3.5 py-2.5 rounded-xl border <?= isset($validationErrors['nim']) ? 'border-rose-400' : 'border-slate-300' ?> font-mono text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600">
+                <p class="text-[11px] text-slate-500 mt-1">Nama dan kelas mahasiswa akan diverifikasi otomatis melalui <strong>API Mahasiswa</strong> oleh Web API.</p>
+                <?php if (isset($validationErrors['nim'])): ?>
+                    <p class="mt-1 text-xs text-rose-600 font-medium"><?= esc((string) $validationErrors['nim']) ?></p>
+                <?php endif; ?>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Jabatan</label>
+                    <select name="id_jabatan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+                        <option value="">Default (Anggota)</option>
+                        <?php foreach ($jabatanList as $jab): ?>
+                            <?php $isP = $isPengurusFlag($jab['is_pengurus'] ?? 0); ?>
+                            <option value="<?= esc((string) $jab['id_jabatan']) ?>" <?= (string) ($oldInput['id_jabatan'] ?? '') === (string) $jab['id_jabatan'] ? 'selected' : '' ?>>
+                                <?= esc((string) $jab['nama_jabatan']) ?><?= $isP ? ' (Pengurus)' : '' ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Divisi (Opsional)</label>
+                    <select name="id_divisi" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+                        <option value="">-- Tanpa Divisi --</option>
+                        <?php foreach ($divisiList as $div): ?>
+                            <option value="<?= esc((string) $div['id_divisi']) ?>" <?= (string) ($oldInput['id_divisi'] ?? '') === (string) $div['id_divisi'] ? 'selected' : '' ?>>
+                                <?= esc((string) $div['nama_divisi']) ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+
+            <details class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5" <?= (! empty($oldInput['nama']) || ! empty($oldInput['kelas'])) ? 'open' : '' ?>>
+                <summary class="text-xs font-semibold text-slate-600 cursor-pointer">
+                    Data Cadangan / Fallback (Opsional jika API Mahasiswa sedang tidak aktif)
+                </summary>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nama Lengkap</label>
+                        <input type="text" name="nama" value="<?= esc((string) ($oldInput['nama'] ?? '')) ?>"
+                               placeholder="Otomatis dari API jika kosong"
+                               class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Kelas</label>
+                        <input type="text" name="kelas" value="<?= esc((string) ($oldInput['kelas'] ?? '')) ?>"
+                               placeholder="Contoh: TRPL 5C"
+                               class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs">
+                    </div>
+                </div>
+            </details>
+
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeModalById('createAnggotaModal')" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-brand-700 hover:bg-brand-800 shadow-xs">Daftarkan Anggota</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <!-- Modal Edit Anggota & Jabatan (Optimistic Locking via sp_update_keanggotaan) -->
 <div id="editAnggotaModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
     <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full overflow-hidden">
@@ -965,6 +1063,8 @@
 
     <?php if (($openModal ?? '') === 'editUkmModal'): ?>
         openModalById('editUkmModal');
+    <?php elseif (($openModal ?? '') === 'createAnggotaModal'): ?>
+        openModalById('createAnggotaModal');
     <?php elseif (($openModal ?? '') === 'createKegiatanModal'): ?>
         openModalById('createKegiatanModal');
     <?php elseif (($openModal ?? '') === 'editKegiatanModal' && ! empty($oldInput['edit_kegiatan_id'])): ?>

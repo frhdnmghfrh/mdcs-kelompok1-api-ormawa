@@ -188,13 +188,13 @@
                             <input type="url" name="api_base_url" id="loginApiUrl" value="<?= esc($apiBaseUrl) ?>" required
                                    class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-brand-500/30">
                             <div class="flex flex-wrap gap-1.5">
+                                <button type="button" onclick="document.getElementById('loginApiUrl').value='https://mdcs-kelompok1-api-ormawa.onrender.com/api/v1'"
+                                        class="px-2 py-1 rounded text-[11px] font-mono bg-brand-50 text-brand-800 border border-brand-200 hover:bg-brand-100">
+                                    Render (Online)
+                                </button>
                                 <button type="button" onclick="document.getElementById('loginApiUrl').value='http://localhost:8080/api/v1'"
                                         class="px-2 py-1 rounded text-[11px] font-mono bg-white border border-slate-200 hover:bg-slate-100">
                                     localhost:8080
-                                </button>
-                                <button type="button" onclick="document.getElementById('loginApiUrl').value='http://192.168.100.20:8080/api/v1'"
-                                        class="px-2 py-1 rounded text-[11px] font-mono bg-white border border-slate-200 hover:bg-slate-100">
-                                    192.168.100.20:8080
                                 </button>
                                 <button type="submit" name="action" value="save"
                                         class="ml-auto px-3 py-1 rounded-lg text-[11px] font-semibold bg-brand-700 text-white hover:bg-brand-800">

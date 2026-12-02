@@ -25,9 +25,11 @@ Aplikasi ini dibangun menggunakan **CodeIgniter 4** sebagai **pure REST API clie
   - Grafik interaktif **Jumlah Anggota Aktif & Pengurus per UKM** dari database view `v_ringkasan_ukm`.
 - **CRUD Lengkap Lewat Web API**
   - **UKM & LPM**: pencarian (`q`), filter (`jenis`, `status`), pagination, tambah, ubah, hapus (dengan penanganan relasi `409 Conflict`).
-  - **Pengurus & Anggota**: pencarian, filter status/divisi/pengurus, ubah divisi/jabatan/status (`sp_update_keanggotaan`), keluarkan anggota (`sp_keluar_ukm` dengan `?version=N`).
+  - **Pengurus & Anggota**: pencarian, filter status/divisi/pengurus, **pendaftaran anggota baru via NIM terintegrasi API Mahasiswa** (`POST /ukm/{id}/anggota` → `sp_daftar_anggota`), ubah divisi/jabatan/status (`sp_update_keanggotaan`), keluarkan anggota (`sp_keluar_ukm` dengan `?version=N`).
   - **Divisi**: lihat, tambah, hapus (dengan penanganan `409` jika masih dipakai anggota).
   - **Kegiatan**: pencarian, pagination, tambah, ubah, hapus, dan validasi rentang tanggal (`422`).
+  - **Manajemen Pengguna (Admin)**: lihat daftar akun (`GET /users`) dengan filter role/UKM/search dan buat akun baru `admin`, `pengurus`, atau `mahasiswa` (`POST /users`).
+- **Least-Privilege DB Client Header**: setiap request dari `ApiClient` mengirim header `X-Client-Type: web` agar API menggunakan koneksi PostgreSQL `ormawa_api_web`.
 - **Penanganan Konflik Update (*Optimistic Locking*) & Error API**
   - Setiap `PUT` (UKM, Kegiatan, Anggota) dan `DELETE` anggota mengirim nilai `version` terakhir.
   - Saat terjadi bentrok update (**HTTP 409 Conflict**), aplikasi menampilkan banner peringatan konflik dengan perbandingan versi yang dikirim vs `errors.version_sekarang` dari server serta tombol **Muat Ulang Data Terbaru**.
@@ -52,18 +54,12 @@ Aplikasi ini dibangun menggunakan **CodeIgniter 4** sebagai **pure REST API clie
    ```bash
    cp .env.example .env
    ```
-   Sesuaikan `API_BASE_URL` bila perlu (default: `http://localhost:8080/api/v1`).
-3. Jalankan Web API di terminal pertama (dari folder `api/`):
+   Secara default `API_BASE_URL` sudah diarahkan ke Web API online di Render (`https://mdcs-kelompok1-api-ormawa.onrender.com/api/v1`). Jika ingin memakai API lokal, ubah ke `http://localhost:8080/api/v1`.
+3. Jalankan Web Admin (dari folder `app-web/`):
    ```bash
-   cd ../api
-   php spark serve --port 8080
-   ```
-4. Jalankan Web Admin di terminal kedua (dari folder `app-web/`):
-   ```bash
-   cd ../app-web
    php spark serve --port 8000
    ```
-5. Buka browser ke `http://localhost:8000`.
+4. Buka browser ke `http://localhost:8000`. *(Catatan: pada request pertama setelah server Render gratis tidur >15 menit, proses login awal mungkin membutuhkan ~50 detik untuk cold start.)*
 
 ## Skenario Demo Konflik Update (K7)
 

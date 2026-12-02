@@ -22,14 +22,14 @@ class ApiClient
             return rtrim($custom, '/');
         }
 
-        $envUrl = trim((string) env('API_BASE_URL', 'http://localhost:8080/api/v1'));
+        $envUrl = trim((string) env('API_BASE_URL', 'https://mdcs-kelompok1-api-ormawa.onrender.com/api/v1'));
 
         return rtrim($envUrl, '/');
     }
 
     public function getDefaultBaseUrl(): string
     {
-        return rtrim(trim((string) env('API_BASE_URL', 'http://localhost:8080/api/v1')), '/');
+        return rtrim(trim((string) env('API_BASE_URL', 'https://mdcs-kelompok1-api-ormawa.onrender.com/api/v1')), '/');
     }
 
     public function hasCustomBaseUrl(): bool
@@ -54,10 +54,10 @@ class ApiClient
         $base = $this->getBaseUrl();
         $root = preg_replace('#/api/v\d+$#i', '', $base);
         if (is_string($root) && $root !== '' && $root !== $base) {
-            return rtrim($root, '/') . '/docs/index.html';
+            return rtrim($root, '/') . '/docs/';
         }
 
-        return (string) env('API_SWAGGER_URL', 'http://localhost:8080/docs/index.html');
+        return (string) env('API_SWAGGER_URL', 'https://mdcs-kelompok1-api-ormawa.onrender.com/docs/');
     }
 
     public function get(string $path, array $query = [], ?string $overrideToken = null): array
@@ -86,7 +86,8 @@ class ApiClient
         $token = $overrideToken ?? (string) session('auth_token');
 
         $headers = [
-            'Accept' => 'application/json',
+            'Accept'        => 'application/json',
+            'X-Client-Type' => 'web',
         ];
         if ($token !== '') {
             $headers['Authorization'] = 'Bearer ' . $token;
@@ -95,8 +96,8 @@ class ApiClient
         $options = [
             'headers'         => $headers,
             'http_errors'     => false,
-            'timeout'         => 30,
-            'connect_timeout' => 8,
+            'timeout'         => 75,
+            'connect_timeout' => 15,
         ];
 
         if (! empty($payload['query'])) {
@@ -161,8 +162,8 @@ class ApiClient
                 'code'    => 0,
                 'status'  => 'error',
                 'message' => $isTimeout
-                    ? 'Permintaan ke Web API melebihi batas waktu (timeout). Database Neon mungkin sedang bangun (cold start) atau koneksi internet sedang lambat — silakan coba lagi.'
-                    : 'Tidak dapat terhubung ke server Web API (' . $this->getBaseUrl() . '). Pastikan server API Farah sedang aktif.',
+                    ? 'Permintaan ke Web API melebihi batas waktu (timeout). Server Render gratis mungkin baru bangun dari sleep (~50 detik) — silakan coba klik lagi.'
+                    : 'Tidak dapat terhubung ke server Web API (' . $this->getBaseUrl() . '). Pastikan koneksi internet aktif dan server API berjalan.',
                 'data'    => null,
                 'meta'    => null,
                 'errors'  => null,

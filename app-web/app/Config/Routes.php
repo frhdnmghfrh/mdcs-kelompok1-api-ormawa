@@ -4,7 +4,7 @@ use CodeIgniter\Router\RouteCollection;
 
 /** @var RouteCollection $routes */
 
-// Autentikasi & pengaturan URL Web API (untuk kemudahan demo lokal/LAN)
+// Autentikasi & pengaturan URL Web API (untuk kemudahan demo lokal/LAN/Render)
 $routes->get('login', 'AuthController::loginForm');
 $routes->post('login', 'AuthController::login');
 $routes->post('logout', 'AuthController::logout');
@@ -14,6 +14,10 @@ $routes->post('api-config', 'AuthController::updateApiConfig');
 $routes->group('', ['filter' => 'webauth'], static function ($routes) {
     $routes->get('/', 'DashboardController::index');
     $routes->get('dashboard', 'DashboardController::index');
+
+    // Manajemen Akun Pengguna (khusus admin)
+    $routes->get('users', 'UsersController::index', ['filter' => 'adminonly']);
+    $routes->post('users', 'UsersController::store', ['filter' => 'adminonly']);
 
     // UKM & LPM
     $routes->get('ukm', 'UkmController::index');
@@ -32,6 +36,7 @@ $routes->group('', ['filter' => 'webauth'], static function ($routes) {
     $routes->post('ukm/(:num)/kegiatan/(:num)/delete', 'KegiatanController::delete/$1/$2');
 
     // Anggota & Pengurus per UKM
+    $routes->post('ukm/(:num)/anggota', 'AnggotaController::store/$1');
     $routes->post('ukm/(:num)/anggota/(:num)/update', 'AnggotaController::update/$1/$2');
     $routes->post('ukm/(:num)/anggota/(:num)/leave', 'AnggotaController::leave/$1/$2');
 });
