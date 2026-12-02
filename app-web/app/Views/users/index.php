@@ -100,13 +100,14 @@
                     <th class="py-3.5 px-4">Role</th>
                     <th class="py-3.5 px-4">Relasi UKM / Mahasiswa</th>
                     <th class="py-3.5 px-4">Status</th>
-                    <th class="py-3.5 px-5">Login Terakhir</th>
+                    <th class="py-3.5 px-4">Login Terakhir</th>
+                    <th class="py-3.5 px-5 text-right">Aksi</th>
                 </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 text-sm">
                 <?php if (empty($usersList)): ?>
                     <tr>
-                        <td colspan="5" class="py-12 text-center text-slate-400 text-sm">
+                        <td colspan="6" class="py-12 text-center text-slate-400 text-sm">
                             Belum ada akun pengguna yang sesuai filter.
                         </td>
                     </tr>
@@ -156,8 +157,21 @@
                                     <?= $active ? 'Aktif' : 'Nonaktif' ?>
                                 </span>
                             </td>
-                            <td class="py-3.5 px-5 text-xs font-mono text-slate-500">
+                            <td class="py-3.5 px-4 text-xs font-mono text-slate-500">
                                 <?= esc($formatDateTime($u['last_login_at'] ?? null)) ?>
+                            </td>
+                            <td class="py-3.5 px-5 text-right">
+                                <button type="button"
+                                        onclick='openEditUserModal(<?= json_encode([
+                                            'id_user'   => (int) $u['id_user'],
+                                            'username'  => (string) ($u['username'] ?? ''),
+                                            'role'      => $roleVal,
+                                            'id_ukm'    => $u['id_ukm'] !== null ? (string) $u['id_ukm'] : '',
+                                            'is_active' => $active ? '1' : '0',
+                                        ], JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'
+                                        class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 transition-colors">
+                                    Edit / Reset PW
+                                </button>
                             </td>
                         </tr>
                     <?php endforeach; ?>
@@ -313,6 +327,73 @@
     </div>
 </div>
 
+<!-- Modal Edit Pengguna & Reset Password (PUT /api/v1/users/{id}) -->
+<div id="editUserModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+    <div class="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+            <div>
+                <h3 class="text-base font-bold text-slate-900">Edit Pengguna &amp; Reset Password</h3>
+                <p class="text-xs text-slate-500 mt-0.5">Mengirim <span class="font-mono">PUT /api/v1/users/{id}</span> (khusus Admin)</p>
+            </div>
+            <button type="button" onclick="closeModalById('editUserModal')" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100">
+                <i data-lucide="x" class="w-5 h-5"></i>
+            </button>
+        </div>
+
+        <form id="editUserForm" action="" method="post" class="p-6 space-y-4">
+            <?= csrf_field() ?>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Username <span class="text-rose-500">*</span></label>
+                    <input type="text" name="username" id="editUserUsername" required
+                           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-mono">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Password Baru (Opsional)</label>
+                    <input type="password" name="password" id="editUserPassword" minlength="6" placeholder="Kosongkan jika tidak ganti"
+                           class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm">
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Role <span class="text-rose-500">*</span></label>
+                    <select name="role" id="editUserRole" onchange="toggleEditUserUkm()" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+                        <option value="admin">Administrator</option>
+                        <option value="pengurus">Pengurus UKM</option>
+                        <option value="mahasiswa">Mahasiswa</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1.5">Status Akun</label>
+                    <select name="is_active" id="editUserActive" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+                        <option value="1">Aktif</option>
+                        <option value="0">Nonaktif</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="editUserUkmWrap">
+                <label class="block text-xs font-semibold text-slate-700 mb-1.5">UKM yang Dikelola (Pengurus)</label>
+                <select name="id_ukm" id="editUserIdUkm" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+                    <option value="">-- Pilih UKM --</option>
+                    <?php foreach ($ukmList as $u): ?>
+                        <option value="<?= esc((string) $u['id_ukm']) ?>">
+                            <?= esc((string) $u['jenis']) ?> <?= esc((string) $u['nama_ukm']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+
+            <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
+                <button type="button" onclick="closeModalById('editUserModal')" class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 bg-slate-100 hover:bg-slate-200">Batal</button>
+                <button type="submit" class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-brand-700 hover:bg-brand-800 shadow-xs">Simpan Perubahan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <?= $this->endSection() ?>
 
 <?= $this->section('scripts') ?>
@@ -340,10 +421,39 @@
         }
     }
 
+    function toggleEditUserUkm() {
+        const role = document.getElementById('editUserRole').value;
+        const wrap = document.getElementById('editUserUkmWrap');
+        const sel = document.getElementById('editUserIdUkm');
+        const isPeng = role === 'pengurus';
+        wrap.classList.toggle('hidden', !isPeng);
+        sel.required = isPeng;
+        if (!isPeng) sel.value = '';
+    }
+
+    function openEditUserModal(data) {
+        document.getElementById('editUserForm').action = '<?= site_url('users') ?>/' + data.id_user + '/update';
+        document.getElementById('editUserUsername').value = data.username || '';
+        document.getElementById('editUserPassword').value = '';
+        document.getElementById('editUserRole').value = data.role || 'mahasiswa';
+        document.getElementById('editUserActive').value = data.is_active || '1';
+        document.getElementById('editUserIdUkm').value = data.id_ukm || '';
+        toggleEditUserUkm();
+        openModalById('editUserModal');
+    }
+
     toggleUserRoleFields();
 
     <?php if (($openModal ?? '') === 'createUserModal'): ?>
         openModalById('createUserModal');
+    <?php elseif (($openModal ?? '') === 'editUserModal' && ! empty($oldInput['edit_user_id'])): ?>
+        openEditUserModal(<?= json_encode([
+            'id_user'   => (int) $oldInput['edit_user_id'],
+            'username'  => (string) ($oldInput['username'] ?? ''),
+            'role'      => (string) ($oldInput['role'] ?? 'mahasiswa'),
+            'id_ukm'    => (string) ($oldInput['id_ukm'] ?? ''),
+            'is_active' => (string) ($oldInput['is_active'] ?? '1'),
+        ]) ?>);
     <?php endif; ?>
 </script>
 <?= $this->endSection() ?>

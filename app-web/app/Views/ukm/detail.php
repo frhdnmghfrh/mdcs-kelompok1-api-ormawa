@@ -288,9 +288,11 @@
                 <div class="lg:col-span-2">
                     <select name="a_status" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white">
                         <option value="">Semua Status</option>
+                        <option value="pending" <?= ($anggotaFilters['status'] ?? '') === 'pending' ? 'selected' : '' ?>>Pending (Menunggu)</option>
                         <option value="aktif" <?= ($anggotaFilters['status'] ?? '') === 'aktif' ? 'selected' : '' ?>>Aktif</option>
                         <option value="nonaktif" <?= ($anggotaFilters['status'] ?? '') === 'nonaktif' ? 'selected' : '' ?>>Nonaktif</option>
                         <option value="keluar" <?= ($anggotaFilters['status'] ?? '') === 'keluar' ? 'selected' : '' ?>>Keluar</option>
+                        <option value="ditolak" <?= ($anggotaFilters['status'] ?? '') === 'ditolak' ? 'selected' : '' ?>>Ditolak</option>
                     </select>
                 </div>
 
@@ -354,9 +356,12 @@
                                     $st = (string) ($ag['status'] ?? '');
                                     $stClass = match ($st) {
                                         'aktif'    => 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200/80',
+                                        'pending'  => 'bg-sky-50 text-sky-700 ring-1 ring-sky-200/80',
                                         'nonaktif' => 'bg-amber-50 text-amber-700 ring-1 ring-amber-200/80',
+                                        'ditolak'  => 'bg-slate-100 text-slate-600 ring-1 ring-slate-200',
                                         default    => 'bg-rose-50 text-rose-700 ring-1 ring-rose-200/80',
                                     };
+                                    $stLabel = $st === 'pending' ? 'Pending' : ucfirst($st);
                                 ?>
                                 <tr class="hover:bg-slate-50/80 transition-colors">
                                     <td class="py-3.5 px-5">
@@ -382,7 +387,7 @@
                                     </td>
                                     <td class="py-3.5 px-4">
                                         <span class="inline-flex px-2.5 py-0.5 rounded-full text-[11px] font-semibold <?= $stClass ?>">
-                                            <?= esc(ucfirst($st)) ?>
+                                            <?= esc($stLabel) ?>
                                         </span>
                                         <?php if (! empty($ag['tanggal_keluar'])): ?>
                                             <div class="text-[10px] text-slate-400 mt-0.5">Keluar: <?= esc((string) $ag['tanggal_keluar']) ?></div>
@@ -396,7 +401,30 @@
                                     </td>
                                     <?php if (! empty($canManage)): ?>
                                         <td class="py-3.5 px-5 text-right">
-                                            <div class="inline-flex items-center gap-1.5">
+                                            <div class="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                                                <?php if ($st === 'pending'): ?>
+                                                    <form action="<?= site_url("ukm/{$idUkm}/anggota/" . (int) $ag['id_keanggotaan'] . '/update') ?>" method="post" class="inline">
+                                                        <?= csrf_field() ?>
+                                                        <input type="hidden" name="id_divisi" value="<?= esc((string) ($ag['id_divisi'] ?? '')) ?>">
+                                                        <input type="hidden" name="id_jabatan" value="<?= esc((string) ($ag['id_jabatan'] ?? '5')) ?>">
+                                                        <input type="hidden" name="status" value="aktif">
+                                                        <input type="hidden" name="version" value="<?= (int) ($ag['version'] ?? 1) ?>">
+                                                        <button type="submit" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 transition-colors" title="Setujui pendaftaran menjadi Aktif">
+                                                            ✓ Terima
+                                                        </button>
+                                                    </form>
+                                                    <form action="<?= site_url("ukm/{$idUkm}/anggota/" . (int) $ag['id_keanggotaan'] . '/update') ?>" method="post" class="inline"
+                                                          onsubmit="return confirm('Tolak pendaftaran <?= esc((string) ($ag['nama'] ?? ''), 'js') ?>?');">
+                                                        <?= csrf_field() ?>
+                                                        <input type="hidden" name="id_divisi" value="<?= esc((string) ($ag['id_divisi'] ?? '')) ?>">
+                                                        <input type="hidden" name="id_jabatan" value="<?= esc((string) ($ag['id_jabatan'] ?? '5')) ?>">
+                                                        <input type="hidden" name="status" value="ditolak">
+                                                        <input type="hidden" name="version" value="<?= (int) ($ag['version'] ?? 1) ?>">
+                                                        <button type="submit" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 transition-colors" title="Tolak pendaftaran">
+                                                            ✕ Tolak
+                                                        </button>
+                                                    </form>
+                                                <?php endif; ?>
                                                 <button type="button"
                                                         onclick='openEditAnggotaModal(<?= json_encode([
                                                             'id_keanggotaan' => (int) $ag['id_keanggotaan'],
@@ -409,7 +437,7 @@
                                                         class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-brand-700 bg-brand-50 hover:bg-brand-100 transition-colors">
                                                     Ubah
                                                 </button>
-                                                <?php if ($st !== 'keluar'): ?>
+                                                <?php if ($st !== 'keluar' && $st !== 'ditolak'): ?>
                                                     <button type="button"
                                                             onclick='openLeaveAnggotaModal(<?= (int) $ag['id_keanggotaan'] ?>, <?= json_encode((string) ($ag['nama'] ?? ''), JSON_HEX_APOS | JSON_HEX_QUOT) ?>, <?= (int) ($ag['version'] ?? 1) ?>)'
                                                             class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 transition-colors"
@@ -875,7 +903,7 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-xs font-semibold text-slate-700 mb-1.5">Jabatan</label>
-                    <select name="id_jabatan" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+                    <select name="id_jabatan" id="createAnggotaJabatan" onchange="toggleCustomJabatan('create')" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
                         <option value="">Default (Anggota)</option>
                         <?php foreach ($jabatanList as $jab): ?>
                             <?php $isP = $isPengurusFlag($jab['is_pengurus'] ?? 0); ?>
@@ -883,6 +911,7 @@
                                 <?= esc((string) $jab['nama_jabatan']) ?><?= $isP ? ' (Pengurus)' : '' ?>
                             </option>
                         <?php endforeach; ?>
+                        <option value="__new__" <?= ($oldInput['id_jabatan'] ?? '') === '__new__' ? 'selected' : '' ?>>+ Buat Jabatan Baru...</option>
                     </select>
                 </div>
 
@@ -897,6 +926,19 @@
                         <?php endforeach; ?>
                     </select>
                 </div>
+            </div>
+
+            <div id="createCustomJabatanWrap" class="hidden p-3.5 rounded-xl bg-brand-50/60 border border-brand-200 space-y-2.5">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Jabatan Baru <span class="text-rose-500">*</span></label>
+                    <input type="text" name="nama_jabatan" id="createCustomJabatanInput" value="<?= esc((string) ($oldInput['nama_jabatan'] ?? '')) ?>"
+                           placeholder="Contoh: Koordinator Acara"
+                           class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm">
+                </div>
+                <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="is_pengurus" value="1" <?= ! empty($oldInput['is_pengurus']) ? 'checked' : '' ?> class="rounded border-slate-300 text-brand-700">
+                    <span>Tandai jabatan ini sebagai <strong>Pengurus</strong></span>
+                </label>
             </div>
 
             <details class="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5" <?= (! empty($oldInput['nama']) || ! empty($oldInput['kelas'])) ? 'open' : '' ?>>
@@ -950,15 +992,28 @@
 
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1.5">Jabatan <span class="text-rose-500">*</span></label>
-                <select name="id_jabatan" id="editAnggotaJabatan" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+                <select name="id_jabatan" id="editAnggotaJabatan" onchange="toggleCustomJabatan('edit')" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
                     <?php foreach ($jabatanList as $jab): ?>
                         <?php $isP = $isPengurusFlag($jab['is_pengurus'] ?? 0); ?>
                         <option value="<?= esc((string) $jab['id_jabatan']) ?>">
                             <?= esc((string) $jab['nama_jabatan']) ?><?= $isP ? ' (Pengurus)' : ' (Anggota)' ?>
                         </option>
                     <?php endforeach; ?>
+                    <option value="__new__">+ Buat Jabatan Baru...</option>
                 </select>
-                <p class="text-[11px] text-slate-400 mt-1">Pilih jabatan bertanda <strong>(Pengurus)</strong> untuk menetapkan sebagai pengurus UKM.</p>
+                <p class="text-[11px] text-slate-400 mt-1">Pilih jabatan yang tersedia atau pilih <strong>+ Buat Jabatan Baru</strong>.</p>
+            </div>
+
+            <div id="editCustomJabatanWrap" class="hidden p-3.5 rounded-xl bg-brand-50/60 border border-brand-200 space-y-2.5">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Nama Jabatan Baru <span class="text-rose-500">*</span></label>
+                    <input type="text" name="nama_jabatan" id="editCustomJabatanInput" placeholder="Contoh: Ketua Komisi 4"
+                           class="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-sm">
+                </div>
+                <label class="inline-flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                    <input type="checkbox" name="is_pengurus" id="editCustomJabatanPengurus" value="1" class="rounded border-slate-300 text-brand-700">
+                    <span>Tandai jabatan ini sebagai <strong>Pengurus</strong></span>
+                </label>
             </div>
 
             <div>
@@ -974,9 +1029,11 @@
             <div>
                 <label class="block text-xs font-semibold text-slate-700 mb-1.5">Status Keanggotaan <span class="text-rose-500">*</span></label>
                 <select name="status" id="editAnggotaStatus" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm bg-white">
+                    <option value="pending">Pending (Menunggu Persetujuan)</option>
                     <option value="aktif">Aktif</option>
                     <option value="nonaktif">Nonaktif</option>
                     <option value="keluar">Keluar</option>
+                    <option value="ditolak">Ditolak</option>
                 </select>
             </div>
 
@@ -1051,6 +1108,16 @@
         openModalById('editKegiatanModal');
     }
 
+    function toggleCustomJabatan(mode) {
+        const select = document.getElementById(mode === 'create' ? 'createAnggotaJabatan' : 'editAnggotaJabatan');
+        const wrap = document.getElementById(mode === 'create' ? 'createCustomJabatanWrap' : 'editCustomJabatanWrap');
+        const input = document.getElementById(mode === 'create' ? 'createCustomJabatanInput' : 'editCustomJabatanInput');
+        if (!select || !wrap || !input) return;
+        const isNew = select.value === '__new__';
+        wrap.classList.toggle('hidden', !isNew);
+        input.required = isNew;
+    }
+
     function openEditAnggotaModal(data) {
         document.getElementById('editAnggotaForm').action = '<?= site_url("ukm/{$idUkm}/anggota") ?>/' + data.id_keanggotaan + '/update';
         document.getElementById('editAnggotaVersion').value = data.version;
@@ -1059,9 +1126,14 @@
         document.getElementById('editAnggotaNamaInput').value = data.nama || '';
         document.getElementById('editAnggotaDivisi').value = data.id_divisi || '';
         document.getElementById('editAnggotaJabatan').value = data.id_jabatan || '';
+        document.getElementById('editCustomJabatanInput').value = data.nama_jabatan || '';
+        document.getElementById('editCustomJabatanPengurus').checked = !!data.is_pengurus;
         document.getElementById('editAnggotaStatus').value = data.status || 'aktif';
+        toggleCustomJabatan('edit');
         openModalById('editAnggotaModal');
     }
+
+    toggleCustomJabatan('create');
 
     function openLeaveAnggotaModal(idKeanggotaan, nama, version) {
         document.getElementById('leaveAnggotaForm').action = '<?= site_url("ukm/{$idUkm}/anggota") ?>/' + idKeanggotaan + '/leave';
@@ -1093,6 +1165,8 @@
             'nama'           => (string) ($oldInput['edit_anggota_nama'] ?? ''),
             'id_divisi'      => (string) ($oldInput['id_divisi'] ?? ''),
             'id_jabatan'     => (string) ($oldInput['id_jabatan'] ?? ''),
+            'nama_jabatan'   => (string) ($oldInput['nama_jabatan'] ?? ''),
+            'is_pengurus'    => ! empty($oldInput['is_pengurus']),
             'status'         => (string) ($oldInput['status'] ?? 'aktif'),
             'version'        => (int) ($oldInput['version'] ?? 1),
         ]) ?>);

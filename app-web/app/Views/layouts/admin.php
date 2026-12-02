@@ -131,7 +131,9 @@
                 <?= esc(substr((string) ($user['username'] ?? 'U'), 0, 2)) ?>
             </div>
             <div class="min-w-0 flex-1">
-                <div class="text-sm font-semibold text-slate-900 truncate"><?= esc((string) ($user['username'] ?? '-')) ?></div>
+                <div class="text-sm font-semibold text-slate-900 truncate" title="<?= esc((string) ($user['username'] ?? '-')) ?>">
+                    <?= esc((string) (! empty($user['nama']) ? $user['nama'] : ($user['username'] ?? '-'))) ?>
+                </div>
                 <div class="flex items-center gap-1.5">
                     <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-semibold <?= ! empty($isAdmin) ? 'bg-brand-100 text-brand-800' : 'bg-indigo-100 text-indigo-800' ?>">
                         <?= esc($roleLabel) ?>

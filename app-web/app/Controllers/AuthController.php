@@ -76,6 +76,8 @@ class AuthController extends BaseController
             'auth_user'       => [
                 'id_user'  => (int) ($me['id_user'] ?? 0),
                 'username' => (string) ($me['username'] ?? $username),
+                'nama'     => isset($me['nama']) && trim((string) $me['nama']) !== '' ? (string) $me['nama'] : null,
+                'kelas'    => isset($me['kelas']) && trim((string) $me['kelas']) !== '' ? (string) $me['kelas'] : null,
                 'role'     => (string) ($me['role'] ?? $role),
                 'id_ukm'   => isset($me['id_ukm']) && $me['id_ukm'] !== null && $me['id_ukm'] !== ''
                     ? (int) $me['id_ukm']

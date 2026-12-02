@@ -18,6 +18,7 @@ $routes->group('', ['filter' => 'webauth'], static function ($routes) {
     // Manajemen Akun Pengguna (khusus admin)
     $routes->get('users', 'UsersController::index', ['filter' => 'adminonly']);
     $routes->post('users', 'UsersController::store', ['filter' => 'adminonly']);
+    $routes->post('users/(:num)/update', 'UsersController::update/$1', ['filter' => 'adminonly']);
 
     // UKM & LPM
     $routes->get('ukm', 'UkmController::index');

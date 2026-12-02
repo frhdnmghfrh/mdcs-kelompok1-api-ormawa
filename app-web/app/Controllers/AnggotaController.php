@@ -8,16 +8,18 @@ class AnggotaController extends BaseController
 {
     /**
      * Mendaftarkan anggota baru ke UKM lewat POST /api/v1/ukm/{id}/anggota
-     * (mengambil data mahasiswa via API Mahasiswa + memanggil stored procedure sp_daftar_anggota).
+     * (mendukung jabatan dinamis nama_jabatan + is_pengurus, API Mahasiswa, & aturan 1 Ormawa aktif).
      */
     public function store($idUkm = null): RedirectResponse
     {
-        $idUkm      = (int) $idUkm;
-        $nim        = trim((string) $this->request->getPost('nim'));
-        $divisiRaw  = trim((string) $this->request->getPost('id_divisi'));
-        $jabatanRaw = trim((string) $this->request->getPost('id_jabatan'));
-        $nama       = trim((string) $this->request->getPost('nama'));
-        $kelas      = trim((string) $this->request->getPost('kelas'));
+        $idUkm       = (int) $idUkm;
+        $nim         = trim((string) $this->request->getPost('nim'));
+        $divisiRaw   = trim((string) $this->request->getPost('id_divisi'));
+        $jabatanRaw  = trim((string) $this->request->getPost('id_jabatan'));
+        $namaJabatan = trim((string) $this->request->getPost('nama_jabatan'));
+        $isPengurus  = $this->request->getPost('is_pengurus') ? 1 : 0;
+        $nama        = trim((string) $this->request->getPost('nama'));
+        $kelas       = trim((string) $this->request->getPost('kelas'));
 
         $payload = [
             'nim' => $nim,
@@ -25,7 +27,10 @@ class AnggotaController extends BaseController
         if ($divisiRaw !== '') {
             $payload['id_divisi'] = (int) $divisiRaw;
         }
-        if ($jabatanRaw !== '') {
+        if ($jabatanRaw === '__new__' || ($jabatanRaw === '' && $namaJabatan !== '')) {
+            $payload['nama_jabatan'] = $namaJabatan;
+            $payload['is_pengurus']  = $isPengurus;
+        } elseif ($jabatanRaw !== '') {
             $payload['id_jabatan'] = (int) $jabatanRaw;
         }
         if ($nama !== '') {
@@ -41,16 +46,27 @@ class AnggotaController extends BaseController
         }
 
         if (! $res['ok']) {
+            $errMessage = $res['message'];
+            // Aturan 1 mahasiswa maksimal aktif di 1 Ormawa (HTTP 409 + nama_ukm_aktif)
+            if ($res['code'] === 409 && ! empty($res['errors']['nama_ukm_aktif'])) {
+                $ukmAktif   = (string) $res['errors']['nama_ukm_aktif'];
+                $errMessage = $res['message'] . " (Status aktif saat ini di: {$ukmAktif}).";
+
+                return redirect()->to("/ukm/{$idUkm}?tab=anggota")->with('error', $errMessage);
+            }
+
             $redirect = redirect()->to("/ukm/{$idUkm}?tab=anggota")
                 ->with('old_input', [
-                    'nim'        => $nim,
-                    'id_divisi'  => $divisiRaw,
-                    'id_jabatan' => $jabatanRaw,
-                    'nama'       => $nama,
-                    'kelas'      => $kelas,
+                    'nim'          => $nim,
+                    'id_divisi'    => $divisiRaw,
+                    'id_jabatan'   => $jabatanRaw,
+                    'nama_jabatan' => $namaJabatan,
+                    'is_pengurus'  => $isPengurus,
+                    'nama'         => $nama,
+                    'kelas'        => $kelas,
                 ])
                 ->with('open_modal', 'createAnggotaModal')
-                ->with('error', $res['message']);
+                ->with('error', $errMessage);
 
             if ($res['code'] === 422 && is_array($res['errors'])) {
                 $redirect = $redirect->with('validation_errors', $res['errors']);
@@ -68,8 +84,8 @@ class AnggotaController extends BaseController
     }
 
     /**
-     * Mengubah divisi, jabatan (pengurus/anggota), atau status keanggotaan
-     * melalui PUT /api/v1/anggota/{id} (memanggil sp_update_keanggotaan dengan optimistic locking).
+     * Mengubah divisi, jabatan (id_jabatan atau nama_jabatan dinamis), atau status keanggotaan
+     * (pending / aktif / nonaktif / keluar / ditolak) lewat PUT /api/v1/anggota/{id}.
      */
     public function update($idUkm = null, $idKeanggotaan = null): RedirectResponse
     {
@@ -77,13 +93,23 @@ class AnggotaController extends BaseController
         $idKeanggotaan = (int) $idKeanggotaan;
         $version       = (int) $this->request->getPost('version');
         $divisiRaw     = trim((string) $this->request->getPost('id_divisi'));
+        $jabatanRaw    = trim((string) $this->request->getPost('id_jabatan'));
+        $namaJabatan   = trim((string) $this->request->getPost('nama_jabatan'));
+        $isPengurus    = $this->request->getPost('is_pengurus') ? 1 : 0;
+        $status        = trim((string) $this->request->getPost('status'));
 
         $payload = [
-            'id_divisi'  => $divisiRaw !== '' ? (int) $divisiRaw : null,
-            'id_jabatan' => (int) $this->request->getPost('id_jabatan'),
-            'status'     => trim((string) $this->request->getPost('status')),
-            'version'    => $version,
+            'id_divisi' => $divisiRaw !== '' ? (int) $divisiRaw : null,
+            'status'    => $status,
+            'version'   => $version,
         ];
+
+        if ($jabatanRaw === '__new__' || ($jabatanRaw === '' && $namaJabatan !== '')) {
+            $payload['nama_jabatan'] = $namaJabatan;
+            $payload['is_pengurus']  = $isPengurus;
+        } else {
+            $payload['id_jabatan'] = (int) $jabatanRaw;
+        }
 
         $res = $this->api->put("/anggota/{$idKeanggotaan}", $payload);
         if ($redirect = $this->handleUnauthorized($res)) {
@@ -91,8 +117,17 @@ class AnggotaController extends BaseController
         }
 
         if (! $res['ok']) {
-            // Penanganan Konflik Versi (HTTP 409 dari sp_update_keanggotaan)
             if ($res['code'] === 409) {
+                // Bedakan 409 Aturan 1 Ormawa Aktif vs 409 Konflik Versi (Optimistic Locking)
+                if (! empty($res['errors']['nama_ukm_aktif']) || ! empty($res['errors']['id_ukm_aktif'])) {
+                    $ukmAktif = (string) ($res['errors']['nama_ukm_aktif'] ?? ('UKM #' . ($res['errors']['id_ukm_aktif'] ?? '')));
+
+                    return redirect()->to("/ukm/{$idUkm}?tab=anggota")->with(
+                        'error',
+                        'Aturan 1 Mahasiswa 1 Ormawa Aktif (HTTP 409): ' . $res['message'] . " [Aktif di: {$ukmAktif}]"
+                    );
+                }
+
                 return redirect()->to("/ukm/{$idUkm}?tab=anggota")->with('conflict', [
                     'entity'         => "Keanggotaan #{$idKeanggotaan}",
                     'message'        => $res['message'],
@@ -102,10 +137,16 @@ class AnggotaController extends BaseController
                 ]);
             }
 
-            $oldInput = array_merge($payload, [
+            $oldInput = [
                 'edit_anggota_id'   => $idKeanggotaan,
                 'edit_anggota_nama' => (string) $this->request->getPost('anggota_nama'),
-            ]);
+                'id_divisi'         => $divisiRaw,
+                'id_jabatan'        => $jabatanRaw,
+                'nama_jabatan'      => $namaJabatan,
+                'is_pengurus'       => $isPengurus,
+                'status'            => $status,
+                'version'           => $version,
+            ];
 
             $redirect = redirect()->to("/ukm/{$idUkm}?tab=anggota")
                 ->with('old_input', $oldInput)
@@ -122,7 +163,7 @@ class AnggotaController extends BaseController
         $newVersion = $res['data']['version'] ?? ($version + 1);
 
         return redirect()->to("/ukm/{$idUkm}?tab=anggota")
-            ->with('success', $res['message'] . " (versi sekarang: v{$newVersion}).");
+            ->with('success', $res['message'] . " (status: {$status}, versi sekarang: v{$newVersion}).");
     }
 
     /**
