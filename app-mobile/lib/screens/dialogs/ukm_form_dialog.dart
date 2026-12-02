@@ -189,10 +189,10 @@ class _UkmFormDialogState extends State<_UkmFormDialog> {
   @override
   Widget build(BuildContext context) {
     final title = !_isEditing
-        ? 'Tambah UKM / LPM'
+        ? 'Tambah Ormawa'
         : _pengurusMode
-            ? 'Edit Deskripsi UKM'
-            : 'Edit UKM / LPM';
+            ? 'Edit Deskripsi Ormawa'
+            : 'Edit Ormawa';
 
     return AlertDialog(
       title: Row(
@@ -217,7 +217,7 @@ class _UkmFormDialogState extends State<_UkmFormDialog> {
                     border: Border.all(color: const Color(0xFFCCFBF1)),
                   ),
                   child: const Text(
-                    'Role Pengurus hanya dapat memperbarui deskripsi UKM yang dikelola. Version dikirim otomatis untuk optimistic locking.',
+                    'Role Pengurus hanya dapat memperbarui deskripsi Ormawa yang dikelola. Version dikirim otomatis untuk optimistic locking.',
                     style: TextStyle(fontSize: 12, color: Color(0xFF0F766E)),
                   ),
                 ),
@@ -245,7 +245,7 @@ class _UkmFormDialogState extends State<_UkmFormDialog> {
                 TextField(
                   controller: _namaController,
                   decoration: InputDecoration(
-                    labelText: 'Nama UKM / LPM',
+                    labelText: 'Nama Ormawa',
                     errorText: _fieldErrors['nama_ukm'],
                   ),
                 ),
@@ -281,15 +281,19 @@ class _UkmFormDialogState extends State<_UkmFormDialog> {
                     Expanded(
                       child: DropdownButtonFormField<String>(
                         key: ValueKey('jenis_$_selectedJenis'),
-                        initialValue: _selectedJenis,
+                        initialValue: UkmModel.allowedJenis
+                                .contains(_selectedJenis)
+                            ? _selectedJenis
+                            : UkmModel.allowedJenis.first,
                         decoration: InputDecoration(
                           labelText: 'Jenis',
                           errorText: _fieldErrors['jenis'],
                         ),
-                        items: const [
-                          DropdownMenuItem(value: 'UKM', child: Text('UKM')),
-                          DropdownMenuItem(value: 'LPM', child: Text('LPM')),
-                        ],
+                        items: UkmModel.allowedJenis
+                            .map(
+                              (j) => DropdownMenuItem(value: j, child: Text(j)),
+                            )
+                            .toList(),
                         onChanged: (value) {
                           if (value != null) {
                             setState(() => _selectedJenis = value);
@@ -350,7 +354,7 @@ class _UkmFormDialogState extends State<_UkmFormDialog> {
                   height: 18,
                   child: CircularProgressIndicator(strokeWidth: 2),
                 )
-              : Text(_isEditing ? 'Simpan Perubahan' : 'Buat UKM'),
+              : Text(_isEditing ? 'Simpan Perubahan' : 'Buat Ormawa'),
         ),
       ],
     );

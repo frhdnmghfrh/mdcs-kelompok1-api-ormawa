@@ -259,3 +259,127 @@ Future<bool> showConflictReloadDialog(
   );
   return result ?? false;
 }
+
+Future<void> showActiveOrmawaConflictDialog(
+  BuildContext context, {
+  required ApiException error,
+}) {
+  return showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      backgroundColor: AppTheme.rose50,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: const BorderSide(color: AppTheme.rose200, width: 1.6),
+      ),
+      title: Row(
+        children: [
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: AppTheme.rose200),
+            ),
+            child: const Icon(
+              Icons.block_rounded,
+              color: AppTheme.rose600,
+              size: 21,
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Sudah Aktif di Ormawa Lain',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.rose700,
+                  ),
+                ),
+                Text(
+                  'Aturan 1 Mahasiswa · 1 Ormawa Aktif (409)',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontFamily: 'monospace',
+                    fontWeight: FontWeight.w600,
+                    color: AppTheme.rose600,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            error.message,
+            style: const TextStyle(
+              fontSize: 13.5,
+              color: AppTheme.textPrimary,
+              height: 1.45,
+            ),
+          ),
+          if (error.activeUkmName != null || error.activeUkmId != null) ...[
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: AppTheme.rose200),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.apartment_outlined,
+                    size: 16,
+                    color: AppTheme.rose700,
+                  ),
+                  const SizedBox(width: 7),
+                  Flexible(
+                    child: Text(
+                      'Aktif di: ${error.activeUkmName ?? 'Ormawa'}${error.activeUkmId != null ? ' (#${error.activeUkmId})' : ''}',
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.rose700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 12),
+          const Text(
+            'Ubah status keanggotaan di organisasi sebelumnya menjadi Nonaktif atau Keluar terlebih dahulu sebelum mendaftar/mengaktifkan di organisasi ini.',
+            style: TextStyle(
+              fontSize: 12,
+              color: AppTheme.textSecondary,
+              height: 1.4,
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppTheme.rose600,
+            foregroundColor: Colors.white,
+          ),
+          child: const Text('Mengerti'),
+        ),
+      ],
+    ),
+  );
+}

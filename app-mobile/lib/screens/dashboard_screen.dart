@@ -86,8 +86,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final user = widget.authService.user;
     final managedId = user?.idUkm;
 
-    int totalUkm = 0;
-    int totalLpm = 0;
+    final byJenis = <String, int>{};
     int totalAktif = 0;
     int totalAnggota = 0;
     int totalPengurus = 0;
@@ -96,11 +95,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     UkmModel? managedUkm;
 
     for (final item in _ukmList) {
-      if (item.jenis.toUpperCase() == 'LPM') {
-        totalLpm++;
-      } else {
-        totalUkm++;
-      }
+      final j = item.jenis.trim().isEmpty ? 'UKM' : item.jenis.trim();
+      byJenis[j] = (byJenis[j] ?? 0) + 1;
       if (item.status.toLowerCase() == 'aktif') {
         totalAktif++;
       }
@@ -113,6 +109,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         managedUkm = item;
       }
     }
+
+    final jenisSummary = byJenis.isEmpty
+        ? '0 organisasi'
+        : byJenis.entries.map((e) => '${e.value} ${e.key}').join(' · ');
 
     final sortedByAnggota = [..._ukmList]..sort((a, b) {
         final diff = (b.jumlahAnggota ?? 0).compareTo(a.jumlahAnggota ?? 0);
@@ -131,7 +131,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           children: [
             Text('Dashboard Ormawa'),
             Text(
-              'Ringkasan UKM & LPM real-time melalui Web API',
+              'Ringkasan Ormawa real-time melalui Web API',
               style: TextStyle(
                 fontSize: 11.5,
                 fontWeight: FontWeight.w400,
@@ -160,8 +160,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         managedUkm: managedUkm,
         managedId: managedId,
         totalOrganisasi: _ukmList.length,
-        totalUkm: totalUkm,
-        totalLpm: totalLpm,
+        jenisSummary: jenisSummary,
         totalAktif: totalAktif,
         totalAnggota: totalAnggota,
         totalPengurus: totalPengurus,
@@ -177,8 +176,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     required UkmModel? managedUkm,
     required int? managedId,
     required int totalOrganisasi,
-    required int totalUkm,
-    required int totalLpm,
+    required String jenisSummary,
     required int totalAktif,
     required int totalAnggota,
     required int totalPengurus,
@@ -279,7 +277,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           size: 16,
                           color: AppTheme.brand700,
                         ),
-                        label: const Text('Kelola UKM Saya'),
+                        label: const Text('Kelola Ormawa Saya'),
                       ),
                       FilledButton.icon(
                         onPressed: () =>
@@ -313,11 +311,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 childAspectRatio: cols == 4 ? 1.45 : 1.25,
                 children: [
                   _KpiCard(
-                    title: 'Total UKM & LPM',
+                    title: 'Total Ormawa',
                     value: '$totalOrganisasi',
                     badgeText: '$totalAktif aktif',
                     badgeColor: AppTheme.emerald600,
-                    footer: '$totalUkm UKM · $totalLpm LPM',
+                    footer: jenisSummary,
                     icon: Icons.apartment_outlined,
                     iconBg: AppTheme.brand50,
                     iconColor: AppTheme.brand700,
@@ -373,7 +371,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Anggota Aktif & Pengurus per UKM',
+                              'Anggota Aktif & Pengurus per Ormawa',
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
@@ -422,7 +420,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       padding: EdgeInsets.symmetric(vertical: 28),
                       child: Center(
                         child: Text(
-                          'Belum ada data UKM untuk ditampilkan.',
+                          'Belum ada data Ormawa untuk ditampilkan.',
                           style: TextStyle(
                             color: AppTheme.textMuted,
                             fontSize: 13,
@@ -542,9 +540,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                           ),
                                         ),
                                       ),
-                                      if (item.jenis.toUpperCase() == 'LPM') ...[
+                                      if (item.jenis.toUpperCase() != 'UKM') ...[
                                         const SizedBox(width: 6),
-                                        StatusBadge.jenis('LPM'),
+                                        StatusBadge.jenis(item.jenis),
                                       ],
                                       const SizedBox(width: 8),
                                       Text(
@@ -598,7 +596,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Ringkasan Seluruh UKM & LPM',
+                              'Ringkasan Seluruh Ormawa',
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.w700,
@@ -636,7 +634,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   const Padding(
                     padding: EdgeInsets.all(24),
                     child: Text(
-                      'Belum ada data UKM.',
+                      'Belum ada data Ormawa.',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppTheme.textMuted),
                     ),

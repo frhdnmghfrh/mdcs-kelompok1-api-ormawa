@@ -1,6 +1,14 @@
 import '../core/json_helpers.dart';
 
 class UkmModel {
+  static const List<String> allowedJenis = [
+    'UKM',
+    'LPM',
+    'HMPS',
+    'Eksekutif',
+    'Legislatif',
+  ];
+
   const UkmModel({
     required this.idUkm,
     required this.namaUkm,

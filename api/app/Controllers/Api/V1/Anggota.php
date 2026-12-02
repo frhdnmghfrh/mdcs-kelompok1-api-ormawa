@@ -135,7 +135,7 @@ class Anggota extends BaseApi
         $db = $this->db();
 
         if (! $db->table('ukm')->where('id_ukm', (int) $idUkm)->countAllResults()) {
-            return $this->fail('UKM tidak ditemukan', 404);
+            return $this->fail('Ormawa tidak ditemukan', 404);
         }
 
         $page = max(1, (int) ($this->request->getGet('page') ?? 1));
@@ -155,7 +155,7 @@ class Anggota extends BaseApi
         $total = (clone $b)->countAllResults(false);
         $rows  = $b->orderBy('nama')->limit($per, ($page - 1) * $per)->get()->getResultArray();
 
-        return $this->ok($rows, 'Daftar anggota UKM', 200, [
+        return $this->ok($rows, 'Daftar anggota Ormawa', 200, [
             'page' => $page, 'per_page' => $per,
             'total' => $total, 'total_pages' => (int) ceil($total / $per),
         ]);
@@ -181,7 +181,7 @@ class Anggota extends BaseApi
         // - mahasiswa: boleh mendaftarkan dirinya sendiri (NIM harus cocok jika akun sudah tertaut NIM)
         if ($user->role === 'pengurus') {
             if (! $this->canManageUkm($idUkm)) {
-                return $this->fail('Anda tidak berhak mengelola UKM ini', 403);
+                return $this->fail('Anda tidak berhak mengelola Ormawa ini', 403);
             }
         } elseif ($user->role === 'mahasiswa') {
             $ownedNim = null;
@@ -217,10 +217,10 @@ class Anggota extends BaseApi
         $db  = $this->db();
         $ukm = $db->table('ukm')->select('id_ukm, status')->where('id_ukm', $idUkm)->get()->getRowArray();
         if (! $ukm) {
-            return $this->fail('UKM tidak ditemukan', 404);
+            return $this->fail('Ormawa tidak ditemukan', 404);
         }
         if (($ukm['status'] ?? '') !== 'aktif') {
-            return $this->fail('UKM nonaktif tidak dapat menerima anggota baru', 422);
+            return $this->fail('Ormawa nonaktif tidak dapat menerima anggota baru', 422);
         }
 
         // Validasi divisi (opsional, harus milik UKM yang sama)
@@ -230,7 +230,7 @@ class Anggota extends BaseApi
                 ->where(['id_divisi' => $idDivisi, 'id_ukm' => $idUkm])
                 ->countAllResults();
             if (! $divExists) {
-                return $this->fail('Validasi gagal', 422, ['id_divisi' => 'Divisi tidak ditemukan pada UKM ini.']);
+                return $this->fail('Validasi gagal', 422, ['id_divisi' => 'Divisi tidak ditemukan pada Ormawa ini.']);
             }
         }
 
@@ -264,21 +264,21 @@ class Anggota extends BaseApi
 
         if ($existing) {
             if (($existing['status'] ?? '') === 'pending') {
-                return $this->fail('Pendaftaran mahasiswa pada UKM ini sedang menunggu persetujuan (pending)', 409, [
+                return $this->fail('Pendaftaran mahasiswa pada Ormawa ini sedang menunggu persetujuan (pending)', 409, [
                     'id_keanggotaan' => (int) $existing['id_keanggotaan'],
                     'status'         => 'pending',
                 ]);
             }
 
             if (($existing['status'] ?? '') === 'aktif') {
-                return $this->fail('Mahasiswa sudah terdaftar aktif pada UKM ini', 409, [
+                return $this->fail('Mahasiswa sudah terdaftar aktif pada Ormawa ini', 409, [
                     'id_keanggotaan' => (int) $existing['id_keanggotaan'],
                     'status'         => 'aktif',
                 ]);
             }
 
             return $this->fail(
-                'Mahasiswa sudah memiliki riwayat keanggotaan pada UKM ini. Perbarui status lewat PUT /api/v1/anggota/' . $existing['id_keanggotaan'],
+                'Mahasiswa sudah memiliki riwayat keanggotaan pada Ormawa ini. Perbarui status lewat PUT /api/v1/anggota/' . $existing['id_keanggotaan'],
                 409,
                 ['id_keanggotaan' => (int) $existing['id_keanggotaan'], 'status' => $existing['status']]
             );
@@ -355,7 +355,7 @@ class Anggota extends BaseApi
             return $this->fail('Keanggotaan tidak ditemukan', 404);
         }
         if (! $this->canManageUkm((int) $row['id_ukm'])) {
-            return $this->fail('Anda tidak berhak mengelola UKM ini', 403);
+            return $this->fail('Anda tidak berhak mengelola Ormawa ini', 403);
         }
 
         $input = $this->request->getJSON(true) ?? [];
@@ -466,7 +466,7 @@ class Anggota extends BaseApi
                 return $this->fail('Anda hanya boleh keluar dari keanggotaan Anda sendiri', 403);
             }
         } elseif (! $this->canManageUkm((int) $row['id_ukm'])) {
-            return $this->fail('Anda tidak berhak mengelola UKM ini', 403);
+            return $this->fail('Anda tidak berhak mengelola Ormawa ini', 403);
         }
 
         try {
@@ -474,6 +474,6 @@ class Anggota extends BaseApi
         } catch (\Throwable $e) {
             return $this->dbError($e);
         }
-        return $this->ok(null, 'Berhasil keluar dari UKM');
+        return $this->ok(null, 'Berhasil keluar dari Ormawa');
     }
 }

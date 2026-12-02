@@ -77,9 +77,43 @@ class _SwaggerDocsScreenState extends State<SwaggerDocsScreen> {
           sampleBody: '{\n  "username": "admin",\n  "password": "admin12345"\n}',
         ),
         _SwaggerEndpointSpec(
+          method: 'POST',
+          path: '/auth/register',
+          summary: 'Registrasi akun mahasiswa via NIM (sinkron API Mahasiswa)',
+          requiresAuth: false,
+          sampleBody:
+              '{\n  "nim": "2305181001",\n  "username": "2305181001",\n  "password": "password123"\n}',
+        ),
+        _SwaggerEndpointSpec(
+          method: 'POST',
+          path: '/auth/forgot-password',
+          summary: 'Reset password mandiri akun mahasiswa (Username + NIM + Kelas)',
+          requiresAuth: false,
+          sampleBody:
+              '{\n  "username": "2405181082",\n  "nim": "2405181082",\n  "kelas": "TRPL 5B",\n  "new_password": "passwordBaru123",\n  "new_password_confirmation": "passwordBaru123"\n}',
+        ),
+        _SwaggerEndpointSpec(
           method: 'GET',
           path: '/me',
           summary: 'Data pengguna yang sedang login',
+        ),
+      ],
+    ),
+    _SwaggerGroupSpec(
+      name: 'Pengguna (Admin)',
+      endpoints: [
+        _SwaggerEndpointSpec(
+          method: 'GET',
+          path: '/users',
+          summary: 'Daftar akun pengguna (admin)',
+          defaultPathValue: '/users?page=1&per_page=10',
+        ),
+        _SwaggerEndpointSpec(
+          method: 'POST',
+          path: '/users',
+          summary: 'Buat akun admin, pengurus (wajib id_ukm), atau mahasiswa',
+          sampleBody:
+              '{\n  "username": "pengurus_baru",\n  "password": "password123",\n  "role": "pengurus",\n  "id_ukm": 1\n}',
         ),
       ],
     ),
@@ -89,41 +123,49 @@ class _SwaggerDocsScreenState extends State<SwaggerDocsScreen> {
         _SwaggerEndpointSpec(
           method: 'GET',
           path: '/kategori',
-          summary: 'Daftar kategori UKM',
+          summary: 'Daftar kategori Ormawa',
         ),
         _SwaggerEndpointSpec(
           method: 'GET',
           path: '/jabatan',
           summary: 'Daftar jabatan',
         ),
+        _SwaggerEndpointSpec(
+          method: 'POST',
+          path: '/jabatan',
+          summary: 'Tambah jabatan dinamis / find-or-create (admin & pengurus)',
+          sampleBody:
+              '{\n  "nama_jabatan": "Wakil Ketua Komisi 1",\n  "is_pengurus": 1\n}',
+        ),
       ],
     ),
     _SwaggerGroupSpec(
-      name: 'UKM',
+      name: 'Ormawa',
       endpoints: [
         _SwaggerEndpointSpec(
           method: 'GET',
           path: '/ukm',
-          summary: 'Daftar UKM dan LPM (ringkasan, pagination & filter)',
+          summary:
+              'Daftar Ormawa (UKM, LPM, HMPS, Eksekutif, Legislatif; pagination & filter)',
           defaultPathValue: '/ukm?page=1&per_page=10',
         ),
         _SwaggerEndpointSpec(
           method: 'POST',
           path: '/ukm',
-          summary: 'Tambah UKM (admin)',
+          summary: 'Tambah Ormawa (admin; 5 jenis: UKM/LPM/HMPS/Eksekutif/Legislatif)',
           sampleBody:
-              '{\n  "id_kategori": 1,\n  "jenis": "UKM",\n  "nama_ukm": "UKM Contoh",\n  "deskripsi": "Deskripsi singkat UKM",\n  "status": "aktif"\n}',
+              '{\n  "id_kategori": 1,\n  "jenis": "HMPS",\n  "nama_ukm": "HMPS TRPL",\n  "deskripsi": "Himpunan Mahasiswa Program Studi TRPL",\n  "status": "aktif"\n}',
         ),
         _SwaggerEndpointSpec(
           method: 'GET',
           path: '/ukm/{id}',
-          summary: 'Detail UKM',
+          summary: 'Detail Ormawa',
           defaultPathValue: '/ukm/1',
         ),
         _SwaggerEndpointSpec(
           method: 'PUT',
           path: '/ukm/{id}',
-          summary: 'Ubah UKM (wajib kirim version)',
+          summary: 'Ubah Ormawa (wajib kirim version)',
           defaultPathValue: '/ukm/1',
           sampleBody:
               '{\n  "id_kategori": 1,\n  "jenis": "LPM",\n  "nama_ukm": "Neraca",\n  "deskripsi": "Pembaruan deskripsi",\n  "status": "aktif",\n  "version": 1\n}',
@@ -131,7 +173,7 @@ class _SwaggerDocsScreenState extends State<SwaggerDocsScreen> {
         _SwaggerEndpointSpec(
           method: 'DELETE',
           path: '/ukm/{id}',
-          summary: 'Hapus UKM (admin, 409 jika masih punya anggota/divisi)',
+          summary: 'Hapus Ormawa (admin, 409 jika masih punya anggota/divisi)',
           defaultPathValue: '/ukm/99',
         ),
       ],
@@ -142,13 +184,13 @@ class _SwaggerDocsScreenState extends State<SwaggerDocsScreen> {
         _SwaggerEndpointSpec(
           method: 'GET',
           path: '/ukm/{id}/divisi',
-          summary: 'Daftar divisi pada satu UKM',
+          summary: 'Daftar divisi pada satu Ormawa',
           defaultPathValue: '/ukm/1/divisi',
         ),
         _SwaggerEndpointSpec(
           method: 'POST',
           path: '/ukm/{id}/divisi',
-          summary: 'Tambah divisi (admin / pengurus UKM tsb)',
+          summary: 'Tambah divisi (admin / pengurus Ormawa tsb)',
           defaultPathValue: '/ukm/1/divisi',
           sampleBody: '{\n  "nama_divisi": "Humas"\n}',
         ),
@@ -166,7 +208,7 @@ class _SwaggerDocsScreenState extends State<SwaggerDocsScreen> {
         _SwaggerEndpointSpec(
           method: 'GET',
           path: '/ukm/{id}/kegiatan',
-          summary: 'Daftar kegiatan pada satu UKM',
+          summary: 'Daftar kegiatan pada satu Ormawa',
           defaultPathValue: '/ukm/1/kegiatan?page=1&per_page=10',
         ),
         _SwaggerEndpointSpec(
@@ -199,21 +241,31 @@ class _SwaggerDocsScreenState extends State<SwaggerDocsScreen> {
         _SwaggerEndpointSpec(
           method: 'GET',
           path: '/ukm/{id}/anggota',
-          summary: 'Daftar anggota pada satu UKM',
+          summary: 'Daftar anggota pada satu Ormawa',
           defaultPathValue: '/ukm/1/anggota?page=1&per_page=10',
+        ),
+        _SwaggerEndpointSpec(
+          method: 'POST',
+          path: '/ukm/{id}/anggota',
+          summary:
+              'Daftarkan anggota via NIM (status awal pending; dukung id_jabatan / nama_jabatan; 409 jika aktif di Ormawa lain)',
+          defaultPathValue: '/ukm/1/anggota',
+          sampleBody:
+              '{\n  "nim": "2305181001",\n  "id_divisi": 1,\n  "nama_jabatan": "Wakil Ketua Komisi 1",\n  "is_pengurus": 1\n}',
         ),
         _SwaggerEndpointSpec(
           method: 'PUT',
           path: '/anggota/{id}',
-          summary: 'Ubah divisi/jabatan/status (sp_update_keanggotaan)',
+          summary:
+              'Ubah divisi/jabatan dinamis/status (pending/aktif/nonaktif/keluar/ditolak; 409 versi atau 1 Ormawa aktif)',
           defaultPathValue: '/anggota/1',
           sampleBody:
-              '{\n  "id_divisi": 1,\n  "id_jabatan": 1,\n  "status": "aktif",\n  "version": 1\n}',
+              '{\n  "id_divisi": 1,\n  "nama_jabatan": "Wakil Ketua Komisi 1",\n  "is_pengurus": 1,\n  "status": "aktif",\n  "version": 1\n}',
         ),
         _SwaggerEndpointSpec(
           method: 'DELETE',
           path: '/anggota/{id}?version=N',
-          summary: 'Keluar dari UKM (sp_keluar_ukm)',
+          summary: 'Keluar dari Ormawa (sp_keluar_ukm)',
           defaultPathValue: '/anggota/1?version=1',
         ),
       ],

@@ -10,17 +10,20 @@ import '../models/divisi_model.dart';
 import '../models/kegiatan_model.dart';
 import '../models/pagination_meta.dart';
 import '../models/ukm_model.dart';
+import '../models/user_account_model.dart';
 import '../models/user_session.dart';
 import '../services/auth_service.dart';
 import '../services/ormawa_repository.dart';
 import '../widgets/api_error_view.dart';
 import '../widgets/pagination_bar.dart';
 import '../widgets/status_badge.dart';
+import 'dialogs/anggota_create_dialog.dart';
 import 'dialogs/anggota_form_dialog.dart';
 import 'dialogs/dialog_result.dart';
 import 'dialogs/divisi_form_dialog.dart';
 import 'dialogs/kegiatan_form_dialog.dart';
 import 'dialogs/ukm_form_dialog.dart';
+import 'dialogs/user_account_dialogs.dart';
 
 class UkmDetailScreen extends StatefulWidget {
   const UkmDetailScreen({
@@ -77,6 +80,8 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
   Timer? _anggotaDebounce;
   List<AnggotaModel> _anggotaList = const [];
   List<AnggotaModel> _pengurusPreview = const [];
+  List<UserAccountModel> _pengurusAccounts = const [];
+  int _pendingCount = 0;
   PaginationMeta _anggotaMeta = const PaginationMeta(
     page: 1,
     perPage: 10,
@@ -124,7 +129,57 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
       _loadKegiatan(targetPage: 1),
       _loadAnggota(targetPage: 1),
       _loadPengurusPreview(),
+      if (_canManage) _loadPendingCount(),
+      if (_isAdmin) _loadPengurusAccounts(),
     ]);
+  }
+
+  Future<void> _loadPendingCount() async {
+    if (!_canManage) return;
+    try {
+      final result = await widget.repository.getAnggotaList(
+        idUkm: widget.ukmId,
+        page: 1,
+        perPage: 1,
+        status: 'pending',
+      );
+      if (!mounted) return;
+      setState(() => _pendingCount = result.meta.total);
+    } catch (_) {
+      // Non-blocking badge count
+    }
+  }
+
+  Future<void> _loadPengurusAccounts() async {
+    if (!_isAdmin) return;
+    try {
+      final result = await widget.repository.getUsersList(
+        page: 1,
+        perPage: 50,
+        role: 'pengurus',
+        idUkm: widget.ukmId,
+      );
+      if (!mounted) return;
+      setState(() => _pengurusAccounts = result.items);
+    } catch (_) {
+      // Non-blocking untuk daftar akun pengurus
+    }
+  }
+
+  UserAccountModel? _findPengurusAccountFor(AnggotaModel anggota) {
+    final nimClean = anggota.nim.replaceAll(RegExp(r'[^0-9]'), '');
+    final tail4 =
+        nimClean.length >= 4 ? nimClean.substring(nimClean.length - 4) : null;
+    for (final acc in _pengurusAccounts) {
+      if (nimClean.isNotEmpty &&
+          (acc.nim == nimClean || acc.username == nimClean)) {
+        return acc;
+      }
+      if (tail4 != null && acc.username.endsWith('_$tail4')) {
+        return acc;
+      }
+    }
+    return null;
   }
 
   Future<void> _loadDetail() async {
@@ -238,6 +293,25 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
         query: _anggotaSearchController.text.trim(),
       );
       if (!mounted) return;
+      final currentUser = _user;
+      if (currentUser != null &&
+          currentUser.isMahasiswa &&
+          currentUser.nama == null) {
+        for (final item in result.items) {
+          final isOwnRow = (currentUser.idMahasiswa != null &&
+                  item.idMahasiswa == currentUser.idMahasiswa) ||
+              (currentUser.effectiveNim != null &&
+                  item.nim == currentUser.effectiveNim) ||
+              (item.nim.isNotEmpty && item.nim == currentUser.username);
+          if (isOwnRow && item.nama.isNotEmpty) {
+            widget.authService.cacheStudentIdentity(
+              nama: item.nama,
+              kelas: item.prodi,
+            );
+            break;
+          }
+        }
+      }
       final filtered = _onlyPengurusFilter
           ? result.items.where((a) => a.isPengurus).toList()
           : result.items;
@@ -276,7 +350,7 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
     if (!mounted) return;
     if (outcome == FormDialogResult.saved) {
       _dirty = true;
-      showSuccessSnackBar(context, 'Data UKM berhasil diperbarui.');
+      showSuccessSnackBar(context, 'Data Ormawa berhasil diperbarui.');
       await _loadDetail();
     } else if (outcome == FormDialogResult.reloadNeeded) {
       await _loadDetail();
@@ -301,7 +375,7 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: FilledButton.styleFrom(backgroundColor: AppTheme.rose600),
-            child: const Text('Ya, Hapus UKM'),
+            child: const Text('Ya, Hapus Ormawa'),
           ),
         ],
       ),
@@ -428,6 +502,153 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
 
   // --- Anggota Actions ---
 
+  Future<void> _createAnggota() async {
+    final user = _user;
+    if (user == null) return;
+    final outcome = await showAnggotaCreateDialog(
+      context,
+      repository: widget.repository,
+      idUkm: widget.ukmId,
+      namaUkm: _ukm?.namaUkm ?? 'Organisasi',
+      user: user,
+      divisiList: _divisiList,
+    );
+    if (!mounted) return;
+    if (outcome == FormDialogResult.saved) {
+      _dirty = true;
+      showSuccessSnackBar(
+        context,
+        user.isMahasiswa
+            ? 'Pendaftaran dikirim ke ${_ukm?.namaUkm ?? 'Ormawa'}! Menunggu persetujuan pengurus (pending).'
+            : 'Anggota berhasil didaftarkan dengan status pending (menunggu ACC pengurus).',
+      );
+      await Future.wait([
+        _loadAnggota(targetPage: 1),
+        _loadPengurusPreview(),
+        if (_canManage) _loadPendingCount(),
+      ]);
+    }
+  }
+
+  Future<void> _approvePendingAnggota(AnggotaModel anggota) async {
+    final jabatanId = anggota.idJabatan;
+    if (jabatanId == null) {
+      await _editAnggota(anggota);
+      return;
+    }
+    try {
+      await widget.repository.updateAnggota(
+        idKeanggotaan: anggota.idKeanggotaan,
+        idDivisi: anggota.idDivisi,
+        idJabatan: jabatanId,
+        status: 'aktif',
+        version: anggota.version,
+      );
+      if (!mounted) return;
+      _dirty = true;
+      showSuccessSnackBar(
+        context,
+        'Pendaftaran "${anggota.nama}" disetujui dan sekarang Aktif.',
+      );
+      await Future.wait([
+        _loadAnggota(),
+        _loadPengurusPreview(),
+        _loadPendingCount(),
+        _loadDetail(),
+      ]);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.isActiveOrmawaConflict) {
+        await showActiveOrmawaConflictDialog(context, error: e);
+      } else if (e.isConflict) {
+        final reload = await showConflictReloadDialog(
+          context,
+          error: e,
+          sentVersion: anggota.version,
+        );
+        if (reload && mounted) {
+          await Future.wait([
+            _loadAnggota(),
+            _loadPengurusPreview(),
+            _loadPendingCount(),
+          ]);
+        }
+      } else {
+        showErrorSnackBar(context, e);
+      }
+    }
+  }
+
+  Future<void> _rejectPendingAnggota(AnggotaModel anggota) async {
+    final jabatanId = anggota.idJabatan;
+    if (jabatanId == null) {
+      await _editAnggota(anggota);
+      return;
+    }
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Tolak Pendaftaran?'),
+        content: Text(
+          'Pendaftaran "${anggota.nama}" akan diubah statusnya menjadi ditolak (version v${anggota.version}).',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: AppTheme.rose600),
+            child: const Text('Ya, Tolak'),
+          ),
+        ],
+      ),
+    );
+    if (confirm != true || !mounted) return;
+
+    try {
+      await widget.repository.updateAnggota(
+        idKeanggotaan: anggota.idKeanggotaan,
+        idDivisi: anggota.idDivisi,
+        idJabatan: jabatanId,
+        status: 'ditolak',
+        version: anggota.version,
+      );
+      if (!mounted) return;
+      _dirty = true;
+      showSuccessSnackBar(
+        context,
+        'Pendaftaran "${anggota.nama}" ditolak.',
+      );
+      await Future.wait([
+        _loadAnggota(),
+        _loadPengurusPreview(),
+        _loadPendingCount(),
+      ]);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      if (e.isActiveOrmawaConflict) {
+        await showActiveOrmawaConflictDialog(context, error: e);
+      } else if (e.isConflict) {
+        final reload = await showConflictReloadDialog(
+          context,
+          error: e,
+          sentVersion: anggota.version,
+        );
+        if (reload && mounted) {
+          await Future.wait([
+            _loadAnggota(),
+            _loadPengurusPreview(),
+            _loadPendingCount(),
+          ]);
+        }
+      } else {
+        showErrorSnackBar(context, e);
+      }
+    }
+  }
+
   Future<void> _editAnggota(AnggotaModel anggota) async {
     final outcome = await showAnggotaFormDialog(
       context,
@@ -439,21 +660,59 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
     if (outcome == FormDialogResult.saved) {
       _dirty = true;
       showSuccessSnackBar(context, 'Data keanggotaan berhasil diperbarui.');
-      await Future.wait([_loadAnggota(), _loadPengurusPreview()]);
+      await Future.wait([
+        _loadAnggota(),
+        _loadPengurusPreview(),
+        if (_canManage) _loadPendingCount(),
+        _loadDetail(),
+      ]);
     } else if (outcome == FormDialogResult.reloadNeeded) {
-      await Future.wait([_loadAnggota(), _loadPengurusPreview()]);
+      await Future.wait([
+        _loadAnggota(),
+        _loadPengurusPreview(),
+        if (_canManage) _loadPendingCount(),
+      ]);
     }
   }
 
+  Future<void> _quickAssignPengurus({AnggotaModel? anggota}) async {
+    final ukm = _ukm;
+    if (ukm == null || !_isAdmin) return;
+    final result = await showQuickAssignPengurusDialog(
+      context,
+      repository: widget.repository,
+      ukm: ukm,
+      targetAnggota: anggota,
+    );
+    if (result == null || !mounted) return;
+    await Future.wait([
+      _loadPengurusAccounts(),
+      if (result.anggotaUpdated) _loadAnggota(),
+      if (result.anggotaUpdated) _loadPengurusPreview(),
+    ]);
+    if (result.anggotaUpdated) {
+      _dirty = true;
+    }
+    if (!mounted) return;
+    await showCreatedCredentialsDialog(context, result: result);
+  }
+
   Future<void> _leaveUkm(AnggotaModel anggota, {required bool isSelf}) async {
+    final isCancelPending = isSelf && anggota.isPending;
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(isSelf ? 'Keluar dari UKM?' : 'Keluarkan Anggota?'),
+        title: Text(
+          isCancelPending
+              ? 'Batalkan Pendaftaran?'
+              : (isSelf ? 'Keluar dari Ormawa?' : 'Keluarkan Anggota?'),
+        ),
         content: Text(
-          isSelf
-              ? 'Status keanggotaan Anda di "${_ukm?.namaUkm ?? 'UKM ini'}" akan berubah menjadi keluar. Riwayat keanggotaan tetap tersimpan.'
-              : 'Status keanggotaan "${anggota.nama}" akan diubah menjadi keluar (version v${anggota.version}). Riwayat tetap tersimpan.',
+          isCancelPending
+              ? 'Pendaftaran Anda yang sedang menunggu persetujuan di "${_ukm?.namaUkm ?? 'Ormawa ini'}" akan dibatalkan (status berubah menjadi keluar).'
+              : (isSelf
+                  ? 'Status keanggotaan Anda di "${_ukm?.namaUkm ?? 'Ormawa ini'}" akan berubah menjadi keluar. Riwayat keanggotaan tetap tersimpan.'
+                  : 'Status keanggotaan "${anggota.nama}" akan diubah menjadi keluar (version v${anggota.version}). Riwayat tetap tersimpan.'),
         ),
         actions: [
           TextButton(
@@ -463,7 +722,11 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: FilledButton.styleFrom(backgroundColor: AppTheme.rose600),
-            child: Text(isSelf ? 'Ya, Keluar' : 'Keluarkan'),
+            child: Text(
+              isCancelPending
+                  ? 'Ya, Batalkan'
+                  : (isSelf ? 'Ya, Keluar' : 'Keluarkan'),
+            ),
           ),
         ],
       ),
@@ -471,14 +734,24 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
     if (confirm != true || !mounted) return;
 
     try {
-      final msg = await widget.repository.leaveUkm(
+      await widget.repository.leaveUkm(
         idKeanggotaan: anggota.idKeanggotaan,
         version: anggota.version,
       );
       if (!mounted) return;
       _dirty = true;
-      showSuccessSnackBar(context, msg);
-      await Future.wait([_loadAnggota(), _loadPengurusPreview()]);
+      final namaOrmawa = _ukm?.namaUkm ?? 'Ormawa';
+      final feedback = isCancelPending
+          ? 'Pendaftaran di $namaOrmawa berhasil dibatalkan.'
+          : (isSelf
+              ? 'Berhasil keluar dari $namaOrmawa.'
+              : '${anggota.nama} telah dikeluarkan dari $namaOrmawa.');
+      showSuccessSnackBar(context, feedback);
+      await Future.wait([
+        _loadAnggota(),
+        _loadPengurusPreview(),
+        if (_canManage) _loadPendingCount(),
+      ]);
     } on ApiException catch (e) {
       if (!mounted) return;
       if (e.isConflict) {
@@ -488,7 +761,11 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
           sentVersion: anggota.version,
         );
         if (reload && mounted) {
-          await Future.wait([_loadAnggota(), _loadPengurusPreview()]);
+          await Future.wait([
+            _loadAnggota(),
+            _loadPengurusPreview(),
+            if (_canManage) _loadPendingCount(),
+          ]);
         }
       } else {
         showErrorSnackBar(context, e);
@@ -498,7 +775,7 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final title = _ukm?.namaUkm ?? 'Detail UKM #${widget.ukmId}';
+    final title = _ukm?.namaUkm ?? 'Detail Ormawa #${widget.ukmId}';
 
     return PopScope<bool>(
       canPop: false,
@@ -516,7 +793,7 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
           title: Row(
             children: [
               const Text(
-                'Data UKM',
+                'Data Ormawa',
                 style: TextStyle(
                   fontSize: 13.5,
                   fontWeight: FontWeight.w500,
@@ -654,7 +931,7 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
                           ),
                           icon: const Icon(Icons.edit_outlined, size: 15),
                           label: Text(
-                            _isAdmin ? 'Edit UKM' : 'Edit Deskripsi',
+                            _isAdmin ? 'Edit Ormawa' : 'Edit Deskripsi',
                             style: const TextStyle(fontSize: 12.5),
                           ),
                         )
@@ -680,7 +957,7 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
                               Text(
                                 (_user?.isMahasiswa ?? false)
                                     ? 'Mode Mahasiswa (Baca & Keluar Mandiri)'
-                                    : 'Hanya Baca (Bukan UKM Anda)',
+                                    : 'Hanya Baca (Bukan Ormawa Anda)',
                                 style: const TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500,
@@ -767,6 +1044,78 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
   }
 
   // ==================== TAB 0: RINGKASAN ====================
+  Widget _buildPendingQueueBanner() {
+    return Container(
+      padding: const EdgeInsets.all(13),
+      decoration: BoxDecoration(
+        color: AppTheme.amber50,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppTheme.amber200),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: AppTheme.amber100,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(
+              Icons.hourglass_top_rounded,
+              size: 18,
+              color: AppTheme.amber800,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '$_pendingCount Pendaftaran Menunggu ACC',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.amber800,
+                  ),
+                ),
+                const SizedBox(height: 1),
+                const Text(
+                  'Setujui atau tolak pendaftar baru di tab Pengurus & Anggota.',
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    color: AppTheme.amber800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          FilledButton(
+            onPressed: () {
+              setState(() {
+                _activeTab = 1;
+                _onlyPengurusFilter = false;
+                _anggotaStatusFilter = 'pending';
+              });
+              _loadAnggota(targetPage: 1);
+            },
+            style: FilledButton.styleFrom(
+              backgroundColor: AppTheme.amber800,
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 11),
+            ),
+            child: const Text(
+              'Tinjau',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildRingkasanSection(
     UkmModel ukm,
     int totalAnggota,
@@ -775,6 +1124,10 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (_canManage && _pendingCount > 0) ...[
+          _buildPendingQueueBanner(),
+          const SizedBox(height: 14),
+        ],
         // Statistik Cepat (2x2 Grid matching ukm/detail.php)
         Card(
           child: Padding(
@@ -815,7 +1168,7 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
                       onTap: () => setState(() => _activeTab = 3),
                     ),
                     _QuickStatTile(
-                      label: 'Versi UKM',
+                      label: 'Versi Ormawa',
                       value: 'v${ukm.version}',
                       isAmber: true,
                     ),
@@ -882,7 +1235,7 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
                       border: Border.all(color: AppTheme.cardBorder),
                     ),
                     child: const Text(
-                      'Belum ada pengurus aktif yang ditetapkan pada UKM ini.',
+                      'Belum ada pengurus aktif yang ditetapkan pada Ormawa ini.',
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 12,
@@ -1072,7 +1425,7 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
               ),
               SizedBox(height: 8),
               Text(
-                'Setiap perubahan data UKM, Kegiatan, dan Keanggotaan mengirim nomor version terakhir. Jika App Web atau pengguna lain mengubah data lebih dulu, server membalas 409 Conflict sehingga data tidak saling menimpa.',
+                'Setiap perubahan data Ormawa, Kegiatan, dan Keanggotaan mengirim nomor version terakhir. Jika App Web atau pengguna lain mengubah data lebih dulu, server membalas 409 Conflict sehingga data tidak saling menimpa.',
                 style: TextStyle(
                   fontSize: 12,
                   color: Color(0xFFCBD5E1),
@@ -1088,13 +1441,16 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
 
   // ==================== TAB 1: PENGURUS & ANGGOTA ====================
   Widget _buildAnggotaSection() {
-    final currentUsername = _user?.username ?? '';
-    final isMahasiswa = _user?.isMahasiswa ?? false;
+    final user = _user;
+    final currentUsername = user?.username ?? '';
+    final isMahasiswa = user?.isMahasiswa ?? false;
+    final isUkmAktif = (_ukm?.status.toLowerCase() ?? 'aktif') == 'aktif';
+    final canRegisterMember = (_canManage || isMahasiswa) && isUkmAktif;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Sky info banner matching ukm/detail.php
+        // Sky info banner + Register / Join button matching ukm/detail.php
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -1102,25 +1458,148 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: AppTheme.sky200),
           ),
-          child: const Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.info_outline, size: 17, color: AppTheme.sky600),
-              SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'Pengelolaan jabatan pengurus, divisi, status (sp_update_keanggotaan), dan keluar UKM (sp_keluar_ukm) aktif dengan optimistic locking.',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: AppTheme.sky900,
-                    height: 1.4,
+              const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.info_outline, size: 17, color: AppTheme.sky600),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Pendaftaran anggota baru otomatis berstatus pending (menunggu persetujuan pengurus/admin) melalui sp_daftar_anggota. Pembaruan status/jabatan dan keluar Ormawa dilindungi optimistic locking.',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.sky900,
+                        height: 1.4,
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
+              if (canRegisterMember || _isAdmin) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  alignment: WrapAlignment.end,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (_isAdmin)
+                      OutlinedButton.icon(
+                        onPressed: () => _quickAssignPengurus(),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppTheme.indigo700,
+                          side: const BorderSide(color: AppTheme.indigo100),
+                          backgroundColor: Colors.white,
+                          minimumSize: const Size(0, 38),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        ),
+                        icon: const Icon(
+                          Icons.admin_panel_settings_outlined,
+                          size: 16,
+                        ),
+                        label: const Text(
+                          'Buat Akun Pengurus',
+                          style: TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                    if (canRegisterMember)
+                      FilledButton.icon(
+                        onPressed: _createAnggota,
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          padding: const EdgeInsets.symmetric(horizontal: 14),
+                        ),
+                        icon: const Icon(Icons.person_add_alt_1, size: 16),
+                        label: Text(
+                          isMahasiswa
+                              ? 'Ajukan Pendaftaran Ormawa'
+                              : 'Daftar Anggota (NIM)',
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                      ),
+                  ],
+                ),
+              ],
             ],
           ),
         ),
         const SizedBox(height: 12),
+
+        if (_canManage &&
+            _pendingCount > 0 &&
+            _anggotaStatusFilter != 'pending') ...[
+          _buildPendingQueueBanner(),
+          const SizedBox(height: 12),
+        ],
+
+        if (_isAdmin && _pengurusAccounts.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppTheme.indigo50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.indigo100),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(
+                      Icons.vpn_key_outlined,
+                      size: 15,
+                      color: AppTheme.indigo700,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Akun Login Pengurus ${_ukm?.namaUkm ?? 'Ormawa'} (${_pengurusAccounts.length})',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.indigo800,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: _pengurusAccounts
+                      .map(
+                        (acc) => ActionChip(
+                          avatar: const Icon(
+                            Icons.person_outline,
+                            size: 15,
+                            color: AppTheme.indigo700,
+                          ),
+                          label: Text(
+                            '@${acc.username}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.indigo800,
+                            ),
+                          ),
+                          backgroundColor: Colors.white,
+                          side: const BorderSide(color: AppTheme.indigo100),
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () => showUserDetailDialog(
+                            context,
+                            user: acc,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
 
         // Filter card
         Card(
@@ -1172,11 +1651,18 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
                         },
                       ),
                       const SizedBox(width: 8),
-                      for (final entry in const [
+                      for (final entry in [
                         (null, 'Semua Status'),
+                        (
+                          'pending',
+                          _pendingCount > 0
+                              ? 'Pending ($_pendingCount)'
+                              : 'Pending',
+                        ),
                         ('aktif', 'Aktif'),
                         ('nonaktif', 'Nonaktif'),
                         ('keluar', 'Keluar'),
+                        ('ditolak', 'Ditolak'),
                       ]) ...[
                         FilterChip(
                           label: Text(entry.$2),
@@ -1269,10 +1755,23 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
             const SizedBox(height: 10),
           ],
           ..._anggotaList.map((anggota) {
-            final isSelf = currentUsername.isNotEmpty &&
-                anggota.nim.isNotEmpty &&
-                anggota.nim == currentUsername;
-            final canSelfLeave = isMahasiswa && isSelf && !anggota.isKeluar;
+            final isSelf = (user?.idMahasiswa != null &&
+                    anggota.idMahasiswa != null &&
+                    anggota.idMahasiswa == user!.idMahasiswa) ||
+                (user?.nim != null &&
+                    anggota.nim.isNotEmpty &&
+                    anggota.nim == user!.nim) ||
+                (currentUsername.isNotEmpty &&
+                    anggota.nim.isNotEmpty &&
+                    anggota.nim == currentUsername);
+            final canSelfLeave = isMahasiswa &&
+                isSelf &&
+                !anggota.isKeluar &&
+                !anggota.isDitolak;
+            final matchedPengurusAccount =
+                _isAdmin && anggota.isPengurus
+                    ? _findPengurusAccountFor(anggota)
+                    : null;
 
             return Padding(
               padding: const EdgeInsets.only(bottom: 10),
@@ -1370,36 +1869,114 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
                           ),
                         ),
                       ],
-                      if (_canManage || canSelfLeave) ...[
-                        const SizedBox(height: 10),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            if (_canManage)
-                              _ActionPillButton(
-                                label: 'Ubah',
-                                bg: AppTheme.brand50,
-                                fg: AppTheme.brand700,
-                                onTap: () => _editAnggota(anggota),
+                      if (isSelf && anggota.isPending) ...[
+                        const SizedBox(height: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 7,
+                          ),
+                          decoration: BoxDecoration(
+                            color: AppTheme.amber50,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: AppTheme.amber200),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(
+                                Icons.schedule,
+                                size: 14,
+                                color: AppTheme.amber800,
                               ),
-                            if (_canManage && !anggota.isKeluar) ...[
-                              const SizedBox(width: 8),
-                              _ActionPillButton(
-                                label: 'Keluar',
-                                bg: AppTheme.rose50,
-                                fg: AppTheme.rose700,
-                                onTap: () =>
-                                    _leaveUkm(anggota, isSelf: isSelf),
+                              SizedBox(width: 6),
+                              Expanded(
+                                child: Text(
+                                  'Pendaftaran Anda sedang menunggu persetujuan pengurus organisasi ini.',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    color: AppTheme.amber800,
+                                  ),
+                                ),
                               ),
                             ],
-                            if (canSelfLeave && !_canManage)
-                              _ActionPillButton(
-                                label: 'Keluar dari UKM',
-                                bg: AppTheme.rose50,
-                                fg: AppTheme.rose700,
-                                onTap: () => _leaveUkm(anggota, isSelf: true),
-                              ),
-                          ],
+                          ),
+                        ),
+                      ],
+                      if (_canManage || canSelfLeave) ...[
+                        const SizedBox(height: 10),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: 8,
+                            runSpacing: 6,
+                            children: [
+                              if (_canManage && anggota.isPending) ...[
+                                _ActionPillButton(
+                                  label: 'Setujui',
+                                  bg: AppTheme.emerald50,
+                                  fg: AppTheme.emerald700,
+                                  onTap: () => _approvePendingAnggota(anggota),
+                                ),
+                                _ActionPillButton(
+                                  label: 'Tolak',
+                                  bg: AppTheme.rose50,
+                                  fg: AppTheme.rose700,
+                                  onTap: () => _rejectPendingAnggota(anggota),
+                                ),
+                              ],
+                              if (_isAdmin &&
+                                  anggota.isPengurus &&
+                                  anggota.isAktif)
+                                matchedPengurusAccount != null
+                                    ? _ActionPillButton(
+                                        label:
+                                            'Akun: @${matchedPengurusAccount.username}',
+                                        bg: AppTheme.emerald50,
+                                        fg: AppTheme.emerald700,
+                                        onTap: () => showUserDetailDialog(
+                                          context,
+                                          user: matchedPengurusAccount,
+                                        ),
+                                      )
+                                    : _ActionPillButton(
+                                        label: '+ Buat Akun Login',
+                                        bg: AppTheme.indigo50,
+                                        fg: AppTheme.indigo700,
+                                        onTap: () => _quickAssignPengurus(
+                                          anggota: anggota,
+                                        ),
+                                      ),
+                              if (_canManage)
+                                _ActionPillButton(
+                                  label: 'Ubah',
+                                  bg: AppTheme.brand50,
+                                  fg: AppTheme.brand700,
+                                  onTap: () => _editAnggota(anggota),
+                                ),
+                              if (_canManage &&
+                                  !anggota.isKeluar &&
+                                  !anggota.isPending &&
+                                  !anggota.isDitolak)
+                                _ActionPillButton(
+                                  label: 'Keluar',
+                                  bg: AppTheme.rose50,
+                                  fg: AppTheme.rose700,
+                                  onTap: () =>
+                                      _leaveUkm(anggota, isSelf: isSelf),
+                                ),
+                              if (canSelfLeave && !_canManage)
+                                _ActionPillButton(
+                                  label: anggota.isPending
+                                      ? 'Batalkan Pendaftaran'
+                                      : 'Keluar dari Ormawa',
+                                  bg: AppTheme.rose50,
+                                  fg: AppTheme.rose700,
+                                  onTap: () =>
+                                      _leaveUkm(anggota, isSelf: true),
+                                ),
+                            ],
+                          ),
                         ),
                       ],
                     ],
@@ -1488,7 +2065,7 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
                   border: Border.all(color: AppTheme.cardBorder),
                 ),
                 child: const Text(
-                  'Belum ada divisi pada UKM ini.',
+                  'Belum ada divisi pada Ormawa ini.',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppTheme.textSecondary),
                 ),
@@ -1656,7 +2233,7 @@ class _UkmDetailScreenState extends State<UkmDetailScreen> {
                   ),
                   SizedBox(height: 3),
                   Text(
-                    'Agenda kegiatan UKM akan tampil sinkron di App Web & App Mobile.',
+                    'Agenda kegiatan Ormawa akan tampil sinkron di App Web & App Mobile.',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 12,

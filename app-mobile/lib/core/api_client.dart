@@ -49,6 +49,7 @@ class ApiClient {
             headers: const {
               'Accept': 'application/json',
               'Content-Type': 'application/json',
+              'X-Client-Type': 'mobile',
             },
           ),
         ) {
@@ -235,12 +236,18 @@ class ApiClient {
     final rawErrors = body['errors'];
     final fieldErrors = <String, String>{};
     int? currentVersion;
+    int? activeUkmId;
+    String? activeUkmName;
 
     if (rawErrors is Map) {
       rawErrors.forEach((key, value) {
         final keyStr = key.toString();
         if (keyStr == 'version_sekarang') {
           currentVersion = parseNullableInt(value);
+        } else if (keyStr == 'id_ukm_aktif') {
+          activeUkmId = parseNullableInt(value);
+        } else if (keyStr == 'nama_ukm_aktif') {
+          activeUkmName = parseNullableString(value);
         } else if (value != null) {
           fieldErrors[keyStr] = value.toString();
         }
@@ -265,6 +272,8 @@ class ApiClient {
       statusCode: statusCode,
       fieldErrors: fieldErrors,
       currentVersion: currentVersion,
+      activeUkmId: activeUkmId,
+      activeUkmName: activeUkmName,
     );
   }
 }

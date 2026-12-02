@@ -8,6 +8,7 @@ class AnggotaModel {
     required this.nama,
     required this.status,
     required this.version,
+    this.idMahasiswa,
     this.idDivisi,
     this.namaDivisi,
     this.idJabatan,
@@ -16,10 +17,12 @@ class AnggotaModel {
     this.tanggalGabung,
     this.tanggalKeluar,
     this.prodi,
+    this.sumberData,
   });
 
   final int idKeanggotaan;
   final int idUkm;
+  final int? idMahasiswa;
   final String nim;
   final String nama;
   final String status;
@@ -32,13 +35,26 @@ class AnggotaModel {
   final String? tanggalGabung;
   final String? tanggalKeluar;
   final String? prodi;
+  final String? sumberData;
 
+  static const List<String> allowedStatus = [
+    'pending',
+    'aktif',
+    'nonaktif',
+    'keluar',
+    'ditolak',
+  ];
+
+  bool get isPending => status.toLowerCase() == 'pending';
+  bool get isAktif => status.toLowerCase() == 'aktif';
   bool get isKeluar => status.toLowerCase() == 'keluar';
+  bool get isDitolak => status.toLowerCase() == 'ditolak';
 
   factory AnggotaModel.fromJson(Map<String, dynamic> json) {
     return AnggotaModel(
       idKeanggotaan: parseInt(json['id_keanggotaan']),
       idUkm: parseInt(json['id_ukm']),
+      idMahasiswa: parseNullableInt(json['id_mahasiswa']),
       nim: parseString(json['nim']),
       nama: parseString(json['nama']),
       status: parseString(json['status'], fallback: 'aktif'),
@@ -55,6 +71,7 @@ class AnggotaModel {
       prodi: parseNullableString(
         json['kelas'] ?? json['prodi'] ?? json['program_studi'],
       ),
+      sumberData: parseNullableString(json['sumber_data']),
     );
   }
 }

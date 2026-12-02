@@ -15,23 +15,22 @@ class AppSidebarDrawer extends StatelessWidget {
     required this.onSelectDashboard,
     required this.onSelectUkmList,
     required this.onSelectProfile,
+    this.onSelectUsers,
     this.onSelectMyUkm,
   });
 
   final AuthService authService;
-  final String activeKey; // 'dashboard' | 'ukm' | 'my_ukm' | 'profile'
+  final String activeKey; // 'dashboard' | 'ukm' | 'users' | 'my_ukm' | 'profile'
   final VoidCallback onSelectDashboard;
   final VoidCallback onSelectUkmList;
   final VoidCallback onSelectProfile;
+  final VoidCallback? onSelectUsers;
   final VoidCallback? onSelectMyUkm;
 
   @override
   Widget build(BuildContext context) {
     final user = authService.user;
-    final initials = (user?.username ?? 'U').trim();
-    final shortInitials = initials.length >= 2
-        ? initials.substring(0, 2).toUpperCase()
-        : initials.toUpperCase();
+    final shortInitials = user?.initials ?? 'U';
 
     return Drawer(
       backgroundColor: Colors.white,
@@ -121,7 +120,7 @@ class AppSidebarDrawer extends StatelessWidget {
                   const SizedBox(height: 4),
                   _DrawerNavItem(
                     icon: Icons.apartment_outlined,
-                    label: 'Data UKM & LPM',
+                    label: 'Data Ormawa',
                     selected: activeKey == 'ukm',
                     onTap: () {
                       Navigator.of(context).pop();
@@ -129,13 +128,27 @@ class AppSidebarDrawer extends StatelessWidget {
                     },
                   ),
                   if (user != null &&
+                      user.isAdmin &&
+                      onSelectUsers != null) ...[
+                    const SizedBox(height: 4),
+                    _DrawerNavItem(
+                      icon: Icons.manage_accounts_outlined,
+                      label: 'Kelola Pengguna',
+                      selected: activeKey == 'users',
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        onSelectUsers!();
+                      },
+                    ),
+                  ],
+                  if (user != null &&
                       user.isPengurus &&
                       user.idUkm != null &&
                       onSelectMyUkm != null) ...[
                     const SizedBox(height: 4),
                     _DrawerNavItem(
                       icon: Icons.star_outline_rounded,
-                      label: 'UKM Saya',
+                      label: 'Ormawa Saya',
                       selected: activeKey == 'my_ukm',
                       trailing: Container(
                         padding: const EdgeInsets.symmetric(
@@ -308,7 +321,7 @@ class AppSidebarDrawer extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                user.username,
+                                user.displayName,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
@@ -317,6 +330,16 @@ class AppSidebarDrawer extends StatelessWidget {
                                   color: AppTheme.textPrimary,
                                 ),
                               ),
+                              if (user.nama != null &&
+                                  user.effectiveNim != null)
+                                Text(
+                                  user.effectiveNim!,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontFamily: 'monospace',
+                                    color: AppTheme.textSecondary,
+                                  ),
+                                ),
                               const SizedBox(height: 2),
                               StatusBadge.role(user.role),
                             ],

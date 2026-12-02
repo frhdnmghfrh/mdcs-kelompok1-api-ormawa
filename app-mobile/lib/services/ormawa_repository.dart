@@ -6,6 +6,7 @@ import '../models/kegiatan_model.dart';
 import '../models/master_models.dart';
 import '../models/pagination_meta.dart';
 import '../models/ukm_model.dart';
+import '../models/user_account_model.dart';
 
 class OrmawaRepository {
   OrmawaRepository(this._client);
@@ -21,6 +22,20 @@ class OrmawaRepository {
   Future<List<JabatanModel>> getJabatan() async {
     final res = await _client.get('/jabatan');
     return asJsonList(res.data).map(JabatanModel.fromJson).toList();
+  }
+
+  Future<JabatanModel> createJabatan({
+    required String namaJabatan,
+    bool isPengurus = false,
+  }) async {
+    final res = await _client.post(
+      '/jabatan',
+      data: {
+        'nama_jabatan': namaJabatan.trim(),
+        'is_pengurus': isPengurus ? 1 : 0,
+      },
+    );
+    return JabatanModel.fromJson(asJsonMap(res.data));
   }
 
   // UKM
@@ -232,18 +247,61 @@ class OrmawaRepository {
     );
   }
 
+  Future<AnggotaModel> createAnggota({
+    required int idUkm,
+    required String nim,
+    int? idDivisi,
+    int? idJabatan,
+    String? namaJabatan,
+    bool? isPengurus,
+    String? nama,
+    String? kelas,
+  }) async {
+    final payload = <String, dynamic>{
+      'nim': nim.trim(),
+    };
+    if (idDivisi != null) {
+      payload['id_divisi'] = idDivisi;
+    }
+    if (idJabatan != null) {
+      payload['id_jabatan'] = idJabatan;
+    } else if (namaJabatan != null && namaJabatan.trim().isNotEmpty) {
+      payload['nama_jabatan'] = namaJabatan.trim();
+      if (isPengurus != null) {
+        payload['is_pengurus'] = isPengurus ? 1 : 0;
+      }
+    }
+    if (nama != null && nama.trim().isNotEmpty) {
+      payload['nama'] = nama.trim();
+    }
+    if (kelas != null && kelas.trim().isNotEmpty) {
+      payload['kelas'] = kelas.trim();
+    }
+    final res = await _client.post('/ukm/$idUkm/anggota', data: payload);
+    return AnggotaModel.fromJson(asJsonMap(res.data));
+  }
+
   Future<AnggotaModel> updateAnggota({
     required int idKeanggotaan,
-    required int idJabatan,
+    int? idJabatan,
+    String? namaJabatan,
+    bool? isPengurus,
     required String status,
     required int version,
     int? idDivisi,
   }) async {
     final payload = <String, dynamic>{
-      'id_jabatan': idJabatan,
       'status': status,
       'version': version,
     };
+    if (idJabatan != null) {
+      payload['id_jabatan'] = idJabatan;
+    } else if (namaJabatan != null && namaJabatan.trim().isNotEmpty) {
+      payload['nama_jabatan'] = namaJabatan.trim();
+      if (isPengurus != null) {
+        payload['is_pengurus'] = isPengurus ? 1 : 0;
+      }
+    }
     if (idDivisi != null) {
       payload['id_divisi'] = idDivisi;
     }
@@ -260,5 +318,61 @@ class OrmawaRepository {
       queryParameters: {'version': version},
     );
     return res.message;
+  }
+
+  // Manajemen Pengguna (khusus admin)
+  Future<PaginatedResult<UserAccountModel>> getUsersList({
+    int page = 1,
+    int perPage = 10,
+    String? role,
+    int? idUkm,
+    String? search,
+  }) async {
+    final res = await _client.get(
+      '/users',
+      queryParameters: {
+        'page': page,
+        'per_page': perPage,
+        'role': role,
+        'id_ukm': idUkm,
+        'search': search,
+      },
+    );
+    return PaginatedResult(
+      items: asJsonList(res.data).map(UserAccountModel.fromJson).toList(),
+      meta: PaginationMeta.fromJson(res.meta),
+    );
+  }
+
+  Future<UserAccountModel> createUser({
+    required String username,
+    required String password,
+    required String role,
+    int? idUkm,
+    String? nim,
+    String? nama,
+    String? kelas,
+    int isActive = 1,
+  }) async {
+    final payload = <String, dynamic>{
+      'username': username.trim(),
+      'password': password,
+      'role': role,
+      'is_active': isActive,
+    };
+    if (idUkm != null) {
+      payload['id_ukm'] = idUkm;
+    }
+    if (nim != null && nim.trim().isNotEmpty) {
+      payload['nim'] = nim.trim();
+    }
+    if (nama != null && nama.trim().isNotEmpty) {
+      payload['nama'] = nama.trim();
+    }
+    if (kelas != null && kelas.trim().isNotEmpty) {
+      payload['kelas'] = kelas.trim();
+    }
+    final res = await _client.post('/users', data: payload);
+    return UserAccountModel.fromJson(asJsonMap(res.data));
   }
 }

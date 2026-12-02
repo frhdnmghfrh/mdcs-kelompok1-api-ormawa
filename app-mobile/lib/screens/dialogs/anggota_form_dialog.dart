@@ -6,6 +6,7 @@ import '../../models/divisi_model.dart';
 import '../../models/master_models.dart';
 import '../../services/ormawa_repository.dart';
 import '../../widgets/api_error_view.dart';
+import '../../widgets/jabatan_autocomplete_field.dart';
 import '../../widgets/status_badge.dart';
 import 'dialog_result.dart';
 
@@ -48,6 +49,8 @@ class _AnggotaFormDialogState extends State<_AnggotaFormDialog> {
 
   int? _selectedDivisiId;
   int? _selectedJabatanId;
+  String? _customNamaJabatan;
+  bool _customIsPengurus = false;
   String _selectedStatus = 'aktif';
 
   String? _bannerError;
@@ -58,7 +61,10 @@ class _AnggotaFormDialogState extends State<_AnggotaFormDialog> {
     super.initState();
     _selectedDivisiId = widget.anggota.idDivisi;
     _selectedJabatanId = widget.anggota.idJabatan;
-    _selectedStatus = widget.anggota.status;
+    final rawStatus = widget.anggota.status.trim().toLowerCase();
+    _selectedStatus = AnggotaModel.allowedStatus.contains(rawStatus)
+        ? rawStatus
+        : 'aktif';
     _loadJabatan();
   }
 
@@ -96,9 +102,14 @@ class _AnggotaFormDialogState extends State<_AnggotaFormDialog> {
   }
 
   Future<void> _submit() async {
-    if (_selectedJabatanId == null) {
+    final customName = _customNamaJabatan?.trim() ?? '';
+    final hasValidCustom = _selectedJabatanId == null && customName.length >= 2;
+    if (_selectedJabatanId == null && !hasValidCustom) {
       setState(() {
-        _fieldErrors = {'id_jabatan': 'Jabatan wajib dipilih.'};
+        _fieldErrors = {
+          'id_jabatan':
+              'Jabatan wajib diisi (pilih dari saran atau ketik minimal 2 karakter).',
+        };
       });
       return;
     }
@@ -113,7 +124,9 @@ class _AnggotaFormDialogState extends State<_AnggotaFormDialog> {
       await widget.repository.updateAnggota(
         idKeanggotaan: widget.anggota.idKeanggotaan,
         idDivisi: _selectedDivisiId,
-        idJabatan: _selectedJabatanId!,
+        idJabatan: _selectedJabatanId,
+        namaJabatan: hasValidCustom ? customName : null,
+        isPengurus: hasValidCustom ? _customIsPengurus : null,
         status: _selectedStatus,
         version: widget.anggota.version,
       );
@@ -121,6 +134,14 @@ class _AnggotaFormDialogState extends State<_AnggotaFormDialog> {
       Navigator.of(context).pop(FormDialogResult.saved);
     } on ApiException catch (e) {
       if (!mounted) return;
+      if (e.isActiveOrmawaConflict) {
+        setState(() {
+          _bannerError = e.formattedDetails;
+          _submitting = false;
+        });
+        await showActiveOrmawaConflictDialog(context, error: e);
+        return;
+      }
       if (e.isConflict) {
         setState(() => _submitting = false);
         final shouldReload = await showConflictReloadDialog(
@@ -238,44 +259,48 @@ class _AnggotaFormDialogState extends State<_AnggotaFormDialog> {
                   }),
                 ),
                 const SizedBox(height: 12),
-                DropdownButtonFormField<int>(
-                  key: ValueKey('jab_${_selectedJabatanId}_${_jabatanList.length}'),
-                  initialValue: _selectedJabatanId,
-                  decoration: InputDecoration(
-                    labelText: 'Jabatan',
-                    errorText: _fieldErrors['id_jabatan'],
-                  ),
-                  items: _jabatanList
-                      .map(
-                        (j) => DropdownMenuItem<int>(
-                          value: j.idJabatan,
-                          child: Text(
-                            j.isPengurus
-                                ? '${j.namaJabatan} (Pengurus)'
-                                : j.namaJabatan,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                  onChanged: (value) => setState(() {
-                    _selectedJabatanId = value;
+                JabatanAutocompleteField(
+                  jabatanList: _jabatanList,
+                  selectedJabatanId: _selectedJabatanId,
+                  labelText: 'Jabatan *',
+                  errorText: _fieldErrors['id_jabatan'] ??
+                      _fieldErrors['nama_jabatan'],
+                  onSelectionChanged: (sel) => setState(() {
+                    _selectedJabatanId = sel.idJabatan;
+                    _customNamaJabatan = sel.namaJabatanBaru;
+                    _customIsPengurus = sel.isPengurus;
+                    if (_fieldErrors.containsKey('id_jabatan') ||
+                        _fieldErrors.containsKey('nama_jabatan')) {
+                      final next = Map<String, String>.from(_fieldErrors)
+                        ..remove('id_jabatan')
+                        ..remove('nama_jabatan');
+                      _fieldErrors = next;
+                    }
                   }),
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   key: ValueKey('st_$_selectedStatus'),
-                  initialValue: _selectedStatus,
+                  isExpanded: true,
+                  initialValue: AnggotaModel.allowedStatus.contains(_selectedStatus)
+                      ? _selectedStatus
+                      : 'aktif',
                   decoration: InputDecoration(
                     labelText: 'Status Keanggotaan',
                     errorText: _fieldErrors['status'],
                   ),
                   items: const [
+                    DropdownMenuItem(
+                      value: 'pending',
+                      child: Text('Menunggu Persetujuan (Pending)'),
+                    ),
                     DropdownMenuItem(value: 'aktif', child: Text('Aktif')),
                     DropdownMenuItem(
                       value: 'nonaktif',
                       child: Text('Nonaktif'),
                     ),
                     DropdownMenuItem(value: 'keluar', child: Text('Keluar')),
+                    DropdownMenuItem(value: 'ditolak', child: Text('Ditolak')),
                   ],
                   onChanged: (value) {
                     if (value != null) {

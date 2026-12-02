@@ -121,7 +121,7 @@ class _UkmListScreenState extends State<UkmListScreen> {
       isAdmin: true,
     );
     if (outcome == FormDialogResult.saved && mounted) {
-      showSuccessSnackBar(context, 'UKM / LPM berhasil ditambahkan.');
+      showSuccessSnackBar(context, 'Ormawa berhasil ditambahkan.');
       _loadData(targetPage: 1);
     }
   }
@@ -142,7 +142,7 @@ class _UkmListScreenState extends State<UkmListScreen> {
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
             style: FilledButton.styleFrom(backgroundColor: AppTheme.rose600),
-            child: const Text('Ya, Hapus UKM'),
+            child: const Text('Ya, Hapus Ormawa'),
           ),
         ],
       ),
@@ -194,7 +194,7 @@ class _UkmListScreenState extends State<UkmListScreen> {
         title: const Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Data UKM & LPM'),
+            Text('Data Ormawa'),
             Text(
               'Kelola daftar organisasi melalui /api/v1/ukm',
               style: TextStyle(
@@ -268,7 +268,7 @@ class _UkmListScreenState extends State<UkmListScreen> {
                             ),
                             icon: const Icon(Icons.add, size: 16),
                             label: const Text(
-                              'Tambah UKM',
+                              'Tambah Ormawa',
                               style: TextStyle(fontSize: 12),
                             ),
                           ),
@@ -303,8 +303,8 @@ class _UkmListScreenState extends State<UkmListScreen> {
                             Expanded(
                               child: Text(
                                 isPengurus
-                                    ? 'Mode Pengurus: Anda dapat mengelola UKM milik Anda.'
-                                    : 'Mode Mahasiswa: Jelajah UKM, kegiatan & kelola keanggotaan Anda.',
+                                    ? 'Mode Pengurus: Anda dapat mengelola Ormawa milik Anda.'
+                                    : 'Mode Mahasiswa: Jelajah Ormawa, kegiatan & kelola keanggotaan Anda.',
                                 style: TextStyle(
                                   fontSize: 12,
                                   fontWeight: FontWeight.w500,
@@ -323,7 +323,7 @@ class _UkmListScreenState extends State<UkmListScreen> {
                       controller: _searchController,
                       onChanged: _onSearchChanged,
                       decoration: InputDecoration(
-                        hintText: 'Cari nama UKM / LPM...',
+                        hintText: 'Cari nama Ormawa...',
                         prefixIcon: const Icon(
                           Icons.search,
                           size: 20,
@@ -353,24 +353,17 @@ class _UkmListScreenState extends State<UkmListScreen> {
                               _loadData(targetPage: 1);
                             },
                           ),
-                          const SizedBox(width: 6),
-                          _FilterChipItem(
-                            label: 'UKM',
-                            selected: _selectedJenis == 'UKM',
-                            onSelected: () {
-                              setState(() => _selectedJenis = 'UKM');
-                              _loadData(targetPage: 1);
-                            },
-                          ),
-                          const SizedBox(width: 6),
-                          _FilterChipItem(
-                            label: 'LPM',
-                            selected: _selectedJenis == 'LPM',
-                            onSelected: () {
-                              setState(() => _selectedJenis = 'LPM');
-                              _loadData(targetPage: 1);
-                            },
-                          ),
+                          for (final jenisOpt in UkmModel.allowedJenis) ...[
+                            const SizedBox(width: 6),
+                            _FilterChipItem(
+                              label: jenisOpt,
+                              selected: _selectedJenis == jenisOpt,
+                              onSelected: () {
+                                setState(() => _selectedJenis = jenisOpt);
+                                _loadData(targetPage: 1);
+                              },
+                            ),
+                          ],
                           const SizedBox(width: 12),
                           _FilterChipItem(
                             label: 'Aktif',
@@ -506,7 +499,7 @@ class _UkmListScreenState extends State<UkmListScreen> {
                                           ),
                                           if (isMine)
                                             const StatusBadge(
-                                              label: 'UKM Anda',
+                                              label: 'Ormawa Anda',
                                               color: AppTheme.amber800,
                                               backgroundColor:
                                                   AppTheme.amber100,
@@ -604,7 +597,7 @@ class _UkmListScreenState extends State<UkmListScreen> {
                                 if (isAdmin) ...[
                                   const SizedBox(width: 6),
                                   IconButton(
-                                    tooltip: 'Hapus UKM',
+                                    tooltip: 'Hapus Ormawa',
                                     onPressed: () => _deleteUkm(ukm),
                                     icon: const Icon(
                                       Icons.delete_outline,

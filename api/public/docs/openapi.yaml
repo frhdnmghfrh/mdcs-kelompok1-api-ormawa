@@ -144,6 +144,43 @@ paths:
         "503":
           $ref: '#/components/responses/ServiceUnavailable'
 
+  /auth/forgot-password:
+    post:
+      tags: [Autentikasi]
+      summary: Reset password mandiri akun mahasiswa (publik, tanpa JWT)
+      description: "Memungkinkan mahasiswa menyetel password baru langsung dari halaman login setelah memverifikasi kecocokan `username`, `nim`, dan `kelas` pada akun aktif ber-role `mahasiswa`. Password baru disimpan sebagai hash Bcrypt; akun `admin` dan `pengurus` diblokir dari reset publik demi keamanan."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForgotPasswordInput'
+      responses:
+        "200":
+          description: Password berhasil diperbarui
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Success'
+              example:
+                status: success
+                message: Password berhasil diperbarui. Silakan login menggunakan password baru Anda.
+                data:
+                  id_user: 6
+                  username: "2405181082"
+                  role: mahasiswa
+        "400":
+          description: Data verifikasi tidak cocok atau akun bukan mahasiswa aktif
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        "422":
+          $ref: '#/components/responses/Unprocessable'
+        "429":
+          $ref: '#/components/responses/TooManyRequests'
+
   /me:
     get:
       tags: [Autentikasi]
@@ -1018,6 +1055,34 @@ components:
           nullable: true
           description: "Opsional: dipakai bersama fallback nama jika API Mahasiswa down/timeout"
           example: TRPL 5B
+    ForgotPasswordInput:
+      type: object
+      required: [username, nim, kelas, new_password]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 50
+          example: "2405181082"
+        nim:
+          type: string
+          pattern: "^[0-9]{6,20}$"
+          example: "2405181082"
+        kelas:
+          type: string
+          minLength: 2
+          maxLength: 20
+          example: TRPL 5B
+        new_password:
+          type: string
+          format: password
+          minLength: 6
+          example: passwordBaru123
+        new_password_confirmation:
+          type: string
+          format: password
+          description: "Opsional: jika dikirim wajib sama dengan new_password"
+          example: passwordBaru123
     UserInput:
       type: object
       required: [username, password, role]

@@ -85,9 +85,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return const SizedBox.shrink();
     }
 
-    final initials = user.username.trim().length >= 2
-        ? user.username.trim().substring(0, 2).toUpperCase()
-        : user.username.trim().toUpperCase();
+    final initials = user.initials;
+    final effectiveNim = user.effectiveNim;
 
     return Scaffold(
       appBar: AppBar(
@@ -163,7 +162,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        user.username,
+                        user.displayName,
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.w800,
@@ -172,10 +171,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
-                        'Ormawa TRPL Polmed · Kelompok 1',
-                        style: TextStyle(
+                      Text(
+                        user.isMahasiswa
+                            ? '${effectiveNim != null ? 'NIM $effectiveNim' : 'Username: ${user.username}'}${user.kelas != null ? ' · ${user.kelas}' : ''}'
+                            : 'Ormawa TRPL Polmed · Kelompok 1',
+                        style: const TextStyle(
                           fontSize: 12,
+                          fontFamily: 'monospace',
                           color: Color(0xFFCBD5E1),
                         ),
                       ),
@@ -191,9 +193,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             onDark: true,
                             monospace: true,
                           ),
+                          if (effectiveNim != null && user.nama != null)
+                            StatusBadge(
+                              label: effectiveNim,
+                              color: AppTheme.brand100,
+                              onDark: true,
+                              monospace: true,
+                            ),
                           if (user.idUkm != null)
                             StatusBadge(
-                              label: 'Kelola UKM #${user.idUkm}',
+                              label: 'Kelola Ormawa #${user.idUkm}',
                               color: AppTheme.brand200,
                               onDark: true,
                               monospace: true,
@@ -262,10 +271,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   subtitle: Text(
                     user.isAdmin
-                        ? 'Administrator: CRUD penuh pada seluruh UKM, Divisi, Kegiatan, dan Anggota.'
+                        ? 'Administrator: CRUD penuh pada seluruh Ormawa, Divisi, Kegiatan, dan Anggota.'
                         : user.isPengurus
-                            ? 'Pengurus UKM: Kelola deskripsi UKM #${user.idUkm}, Divisi, Kegiatan, dan Anggota UKM terkait.'
-                            : 'Mahasiswa: Jelajah UKM/LPM, lihat divisi, kegiatan, daftar anggota, dan keluar dari keanggotaan sendiri.',
+                            ? 'Pengurus Ormawa: Kelola deskripsi Ormawa #${user.idUkm}, Divisi, Kegiatan, dan Anggota Ormawa terkait.'
+                            : 'Mahasiswa: Jelajah Ormawa, lihat divisi, kegiatan, ajukan pendaftaran, dan kelola keanggotaan sendiri.',
                     style: const TextStyle(fontSize: 12.5),
                   ),
                 ),

@@ -8,6 +8,7 @@ import 'dashboard_screen.dart';
 import 'profile_screen.dart';
 import 'ukm_detail_screen.dart';
 import 'ukm_list_screen.dart';
+import 'users_screen.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({
@@ -41,6 +42,14 @@ class _HomeShellState extends State<HomeShell> {
           authService: widget.authService,
           repository: widget.repository,
         ),
+      ),
+    );
+  }
+
+  void _openUsersScreen() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => UsersScreen(repository: widget.repository),
       ),
     );
   }
@@ -82,6 +91,7 @@ class _HomeShellState extends State<HomeShell> {
         onSelectDashboard: () => setState(() => _index = 0),
         onSelectUkmList: () => setState(() => _index = 1),
         onSelectProfile: () => setState(() => _index = 2),
+        onSelectUsers: (user?.isAdmin ?? false) ? _openUsersScreen : null,
         onSelectMyUkm: hasMyUkm ? _openMyUkm : null,
       ),
       body: IndexedStack(
@@ -104,7 +114,7 @@ class _HomeShellState extends State<HomeShell> {
             NavigationDestination(
               icon: Icon(Icons.apartment_outlined),
               selectedIcon: Icon(Icons.apartment),
-              label: 'Data UKM',
+              label: 'Data Ormawa',
             ),
             NavigationDestination(
               icon: Icon(Icons.person_outline),

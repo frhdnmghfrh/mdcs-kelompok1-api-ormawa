@@ -1418,4 +1418,150 @@ final class OrmawaIntegrationTest extends CIUnitTestCase
             unset($_ENV['database_web_username'], $_ENV['database_mobile_username']);
         }
     }
+
+    public function testAuthForgotPasswordVerifiesMahasiswaAndBlocksNonMahasiswaOrMismatch(): void
+    {
+        $usersStore = [
+            6 => [
+                'id_user'       => 6,
+                'username'      => '2405181082',
+                'role'          => 'mahasiswa',
+                'is_active'     => 1,
+                'nim'           => '2405181082',
+                'kelas'         => 'TRPL 5B',
+                'password_hash' => password_hash('lama12345', PASSWORD_BCRYPT),
+            ],
+            2 => [
+                'id_user'       => 2,
+                'username'      => 'pengurus_dpm',
+                'role'          => 'pengurus',
+                'is_active'     => 1,
+                'nim'           => '2405181062',
+                'kelas'         => 'TRPL 5B',
+                'password_hash' => password_hash('pengurus123', PASSWORD_BCRYPT),
+            ],
+        ];
+
+        $mockDb = $this->createMock(BaseConnection::class);
+        $mockDb->method('table')->willReturnCallback(function (string $table) use (&$usersStore): BaseBuilder {
+            $whereState = [];
+            $builder    = $this->createMock(BaseBuilder::class);
+            $builder->method('select')->willReturnSelf();
+            $builder->method('join')->willReturnSelf();
+            $builder->method('where')->willReturnCallback(static function ($key, $val = null) use (&$whereState, $builder) {
+                if (is_array($key)) {
+                    foreach ($key as $k => $v) {
+                        $whereState[$k] = $v;
+                    }
+                } else {
+                    $whereState[(string) $key] = $val;
+                }
+                return $builder;
+            });
+            $builder->method('get')->willReturnCallback(function () use (&$usersStore, &$whereState): ResultInterface {
+                $matched = null;
+                foreach ($usersStore as $row) {
+                    $ok = true;
+                    foreach ($whereState as $col => $val) {
+                        $plain = str_contains($col, '.') ? substr($col, strpos($col, '.') + 1) : $col;
+                        if (! array_key_exists($plain, $row) || (string) $row[$plain] !== (string) $val) {
+                            $ok = false;
+                            break;
+                        }
+                    }
+                    if ($ok) {
+                        $matched = $row;
+                        break;
+                    }
+                }
+
+                $res = $this->createMock(ResultInterface::class);
+                $res->method('getRowArray')->willReturn($matched);
+                return $res;
+            });
+            $builder->method('update')->willReturnCallback(static function (array $data) use (&$usersStore, &$whereState): bool {
+                $id = (int) ($whereState['id_user'] ?? 0);
+                if (isset($usersStore[$id])) {
+                    $usersStore[$id] = array_merge($usersStore[$id], $data);
+                    return true;
+                }
+                return false;
+            });
+            return $builder;
+        });
+
+        $makeCtrl = static function (array $payload) use ($mockDb): Auth {
+            Services::resetSingle('validation');
+            $req = new IncomingRequest(
+                new App(),
+                new URI('http://localhost/api/v1/auth/forgot-password'),
+                json_encode($payload),
+                new UserAgent()
+            );
+            $req->setHeader('Content-Type', 'application/json');
+
+            $ctrl = new class ($mockDb) extends Auth {
+                private BaseConnection $testDb;
+
+                public function __construct(BaseConnection $db)
+                {
+                    $this->testDb = $db;
+                }
+
+                protected function db(?string $overrideGroup = null): BaseConnection
+                {
+                    return $this->testDb;
+                }
+            };
+            $ctrl->initController($req, new Response(new App()), Services::logger());
+            return $ctrl;
+        };
+
+        // 1. Validasi gagal jika konfirmasi password tidak cocok -> 422
+        $badConf = $makeCtrl([
+            'username'                  => '2405181082',
+            'nim'                       => '2405181082',
+            'kelas'                     => 'TRPL 5B',
+            'new_password'              => 'baru12345',
+            'new_password_confirmation' => 'beda12345',
+        ])->forgotPassword();
+        $this->assertSame(422, $badConf->getStatusCode());
+
+        // 2. Kelas tidak cocok -> 400 dan hash lama tidak berubah
+        $badKelas = $makeCtrl([
+            'username'                  => '2405181082',
+            'nim'                       => '2405181082',
+            'kelas'                     => 'TRPL 5A',
+            'new_password'              => 'baru12345',
+            'new_password_confirmation' => 'baru12345',
+        ])->forgotPassword();
+        $this->assertSame(400, $badKelas->getStatusCode());
+        $this->assertTrue(password_verify('lama12345', $usersStore[6]['password_hash']));
+
+        // 3. Akun pengurus ditolak reset publik -> 400
+        $nonMhs = $makeCtrl([
+            'username'                  => 'pengurus_dpm',
+            'nim'                       => '2405181062',
+            'kelas'                     => 'TRPL 5B',
+            'new_password'              => 'hacked123',
+            'new_password_confirmation' => 'hacked123',
+        ])->forgotPassword();
+        $this->assertSame(400, $nonMhs->getStatusCode());
+        $this->assertTrue(password_verify('pengurus123', $usersStore[2]['password_hash']));
+
+        // 4. Mahasiswa valid (case-insensitive kelas) -> 200 OK & hash diperbarui Bcrypt
+        $okRes  = $makeCtrl([
+            'username'                  => '2405181082',
+            'nim'                       => '2405181082',
+            'kelas'                     => '  trpl   5b ',
+            'new_password'              => 'baru12345',
+            'new_password_confirmation' => 'baru12345',
+        ])->forgotPassword();
+        $okBody = json_decode((string) $okRes->getBody(), true);
+        $this->assertSame(200, $okRes->getStatusCode());
+        $this->assertSame('success', $okBody['status']);
+        $this->assertSame('2405181082', $okBody['data']['username']);
+        $this->assertTrue(password_verify('baru12345', $usersStore[6]['password_hash']));
+        $this->assertFalse(password_verify('lama12345', $usersStore[6]['password_hash']));
+    }
 }

@@ -18,6 +18,10 @@ class AuthService extends ChangeNotifier {
 
   static const _tokenKey = 'ormawa_jwt_token';
   static const _baseUrlKey = 'ormawa_api_base_url';
+  static String _cachedNamaKey(String username) =>
+      'ormawa_profile_nama_${username.trim().toLowerCase()}';
+  static String _cachedKelasKey(String username) =>
+      'ormawa_profile_kelas_${username.trim().toLowerCase()}';
 
   SharedPreferences? _prefs;
   late final ApiClient _apiClient;
@@ -125,9 +129,113 @@ class AuthService extends ChangeNotifier {
     }
   }
 
+  Future<Map<String, dynamic>> registerMahasiswa({
+    required String nim,
+    required String username,
+    required String password,
+    String? nama,
+    String? kelas,
+  }) async {
+    final payload = <String, dynamic>{
+      'nim': nim.trim(),
+      'username': username.trim(),
+      'password': password,
+    };
+    if (nama != null && nama.trim().isNotEmpty) {
+      payload['nama'] = nama.trim();
+    }
+    if (kelas != null && kelas.trim().isNotEmpty) {
+      payload['kelas'] = kelas.trim();
+    }
+    final res = await _apiClient.post('/auth/register', data: payload);
+    final data = asJsonMap(res.data);
+    final registeredNama = parseNullableString(data['nama']);
+    final registeredKelas = parseNullableString(data['kelas']);
+    if (registeredNama != null || registeredKelas != null) {
+      await _saveCachedIdentity(
+        username: username.trim(),
+        nama: registeredNama,
+        kelas: registeredKelas,
+      );
+    }
+    return data;
+  }
+
+  Future<String> forgotPassword({
+    required String username,
+    required String nim,
+    required String kelas,
+    required String newPassword,
+    required String confirmPassword,
+  }) async {
+    final res = await _apiClient.post(
+      '/auth/forgot-password',
+      data: {
+        'username': username.trim(),
+        'nim': nim.trim(),
+        'kelas': kelas.trim(),
+        'new_password': newPassword,
+        'new_password_confirmation': confirmPassword,
+      },
+    );
+    return res.message;
+  }
+
+  Future<void> cacheStudentIdentity({
+    String? nama,
+    String? kelas,
+  }) async {
+    final current = _user;
+    if (current == null) return;
+    final cleanNama = parseNullableString(nama);
+    final cleanKelas = parseNullableString(kelas);
+    if (cleanNama == null && cleanKelas == null) return;
+
+    await _saveCachedIdentity(
+      username: current.username,
+      nama: cleanNama,
+      kelas: cleanKelas,
+    );
+    _user = current.copyWith(
+      nama: cleanNama ?? current.nama,
+      kelas: cleanKelas ?? current.kelas,
+    );
+    notifyListeners();
+  }
+
+  Future<void> _saveCachedIdentity({
+    required String username,
+    String? nama,
+    String? kelas,
+  }) async {
+    _prefs ??= await SharedPreferences.getInstance();
+    if (nama != null && nama.isNotEmpty) {
+      await _prefs?.setString(_cachedNamaKey(username), nama);
+    }
+    if (kelas != null && kelas.isNotEmpty) {
+      await _prefs?.setString(_cachedKelasKey(username), kelas);
+    }
+  }
+
   Future<UserProfile> refreshProfile() async {
     final res = await _apiClient.get('/me');
-    final profile = UserProfile.fromJson(asJsonMap(res.data));
+    var profile = UserProfile.fromJson(asJsonMap(res.data));
+    _prefs ??= await SharedPreferences.getInstance();
+
+    if (profile.nama != null || profile.kelas != null) {
+      await _saveCachedIdentity(
+        username: profile.username,
+        nama: profile.nama,
+        kelas: profile.kelas,
+      );
+    } else {
+      final cachedNama = _prefs?.getString(_cachedNamaKey(profile.username));
+      final cachedKelas = _prefs?.getString(_cachedKelasKey(profile.username));
+      if (cachedNama != null || cachedKelas != null) {
+        profile = profile.copyWith(nama: cachedNama, kelas: cachedKelas);
+      }
+    }
+
     _user = profile;
     notifyListeners();
     return profile;

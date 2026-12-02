@@ -4,7 +4,10 @@ import 'package:flutter/services.dart';
 import '../core/api_exception.dart';
 import '../core/app_theme.dart';
 import '../services/auth_service.dart';
+import '../widgets/api_error_view.dart';
 import '../widgets/server_settings_dialog.dart';
+import 'dialogs/forgot_password_dialog.dart';
+import 'dialogs/register_dialog.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({
@@ -66,6 +69,45 @@ class _LoginScreenState extends State<LoginScreen> {
     );
     if (newUrl != null) {
       await widget.authService.updateBaseUrl(newUrl);
+    }
+  }
+
+  Future<void> _openRegister() async {
+    final registeredUsername = await showRegisterMahasiswaDialog(
+      context,
+      authService: widget.authService,
+    );
+    if (registeredUsername != null && mounted) {
+      _usernameController.text = registeredUsername;
+      _passwordController.clear();
+      setState(() {
+        _errorMessage = null;
+        _fieldErrors = const {};
+      });
+      showSuccessSnackBar(
+        context,
+        'Akun "$registeredUsername" berhasil didaftarkan! Silakan login.',
+      );
+    }
+  }
+
+  Future<void> _openForgotPassword() async {
+    final resetUsername = await showForgotPasswordDialog(
+      context,
+      authService: widget.authService,
+      initialUsername: _usernameController.text,
+    );
+    if (resetUsername != null && mounted) {
+      _usernameController.text = resetUsername;
+      _passwordController.clear();
+      setState(() {
+        _errorMessage = null;
+        _fieldErrors = const {};
+      });
+      showSuccessSnackBar(
+        context,
+        'Password untuk "$resetUsername" berhasil diperbarui! Silakan login.',
+      );
     }
   }
 
@@ -239,7 +281,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       SizedBox(height: isWide ? 22 : 14),
                       Text(
-                        'Kelola UKM, Pengurus, Anggota, dan Kegiatan secara Terpusat.',
+                        'Kelola Ormawa, Pengurus, Anggota, dan Kegiatan secara Terpusat.',
                         style: TextStyle(
                           color: Colors.white,
                           fontSize: isWide ? 32 : 22,
@@ -524,14 +566,38 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 14),
-              // Password field with external top label
-              const Text(
-                'Password',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: Color(0xFF334155),
-                ),
+              // Password field with external top label + Lupa Password?
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'Password',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF334155),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: isBusy ? null : _openForgotPassword,
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 2,
+                      ),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      foregroundColor: AppTheme.brand700,
+                    ),
+                    child: const Text(
+                      'Lupa Password?',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
               ),
               const SizedBox(height: 6),
               TextField(
@@ -594,7 +660,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         ],
                       ),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: isBusy ? null : _openRegister,
+                icon: const Icon(Icons.person_add_alt_1_outlined, size: 17),
+                label: const Text('Daftar Akun Mahasiswa (NIM)'),
+              ),
+              const SizedBox(height: 14),
               const Divider(height: 1, color: Color(0xFFF1F5F9)),
               const SizedBox(height: 12),
               // Inline Server API bar inside the card (matching screenshot)

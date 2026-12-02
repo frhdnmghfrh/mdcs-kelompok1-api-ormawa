@@ -193,6 +193,74 @@ class Auth extends BaseApi
         return $this->ok($created, 'Registrasi akun mahasiswa berhasil', 201);
     }
 
+    // POST /api/v1/auth/forgot-password (publik, khusus reset password mandiri akun mahasiswa)
+    public function forgotPassword()
+    {
+        $input = $this->request->getJSON(true) ?? [];
+        foreach (['username', 'nim', 'kelas'] as $field) {
+            if (isset($input[$field])) {
+                $input[$field] = trim((string) $input[$field]);
+            }
+        }
+
+        $rules = [
+            'username'                  => 'required|min_length[3]|max_length[50]',
+            'nim'                       => 'required|regex_match[/^[0-9]{6,20}$/]',
+            'kelas'                     => 'required|min_length[2]|max_length[20]',
+            'new_password'              => 'required|min_length[6]|max_length[100]',
+            'new_password_confirmation' => 'permit_empty|matches[new_password]',
+        ];
+        $messages = [
+            'new_password_confirmation' => [
+                'matches' => 'Konfirmasi password baru harus sama dengan password baru.',
+            ],
+        ];
+        if (! $this->validateData($input, $rules, $messages)) {
+            return $this->fail('Validasi gagal', 422, $this->validator->getErrors());
+        }
+
+        $normalizeKelas = static fn (string $v): string => strtolower((string) preg_replace('/\s+/', ' ', trim($v)));
+
+        // Reset password butuh SELECT mahasiswa_ref dan UPDATE users.password_hash -> pakai koneksi 'web'
+        $db = $this->db('web');
+
+        $row = $db->table('users u')
+            ->select('u.id_user, u.username, u.role, u.is_active, m.nim, m.kelas')
+            ->join('mahasiswa_ref m', 'm.id_mahasiswa = u.id_mahasiswa', 'inner')
+            ->where('u.username', $input['username'])
+            ->where('m.nim', $input['nim'])
+            ->get()->getRowArray();
+
+        $isActive     = in_array($row['is_active'] ?? null, [true, 1, '1', 't', 'true'], true);
+        $storedKelas  = isset($row['kelas']) ? trim((string) $row['kelas']) : '';
+        $kelasMatches = $storedKelas !== '' && $normalizeKelas($storedKelas) === $normalizeKelas($input['kelas']);
+
+        // Demi keamanan: hanya akun mahasiswa aktif yang lolos verifikasi username + NIM + kelas.
+        // Pesan kesalahan dibuat seragam untuk mencegah enumerasi akun.
+        if (! $row || ! $isActive || ($row['role'] ?? '') !== 'mahasiswa' || ! $kelasMatches) {
+            return $this->fail(
+                'Data verifikasi (username, NIM, atau kelas) tidak cocok, atau akun tidak mendukung reset mandiri. Pengurus/Admin silakan hubungi Administrator.',
+                400
+            );
+        }
+
+        try {
+            $db->table('users')
+                ->where('id_user', (int) $row['id_user'])
+                ->update([
+                    'password_hash' => password_hash((string) $input['new_password'], PASSWORD_BCRYPT),
+                ]);
+        } catch (\Throwable $e) {
+            return $this->dbError($e);
+        }
+
+        return $this->ok([
+            'id_user'  => (int) $row['id_user'],
+            'username' => $row['username'],
+            'role'     => $row['role'],
+        ], 'Password berhasil diperbarui. Silakan login menggunakan password baru Anda.');
+    }
+
     // GET /api/v1/me
     public function me()
     {

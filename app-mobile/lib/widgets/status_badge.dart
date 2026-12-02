@@ -27,6 +27,20 @@ class StatusBadge extends StatelessWidget {
   factory StatusBadge.status(String status) {
     final normalized = status.toLowerCase();
     return switch (normalized) {
+      'pending' => const StatusBadge(
+          label: 'Menunggu Persetujuan',
+          color: AppTheme.amber800,
+          backgroundColor: AppTheme.amber50,
+          borderColor: AppTheme.amber200,
+          showDot: true,
+        ),
+      'ditolak' => const StatusBadge(
+          label: 'Ditolak',
+          color: AppTheme.rose700,
+          backgroundColor: AppTheme.rose50,
+          borderColor: AppTheme.rose200,
+          showDot: true,
+        ),
       'aktif' => const StatusBadge(
           label: 'Aktif',
           color: AppTheme.emerald700,
@@ -58,13 +72,39 @@ class StatusBadge extends StatelessWidget {
   }
 
   factory StatusBadge.jenis(String jenis) {
-    final isLpm = jenis.toUpperCase() == 'LPM';
-    return StatusBadge(
-      label: jenis.toUpperCase(),
-      color: isLpm ? AppTheme.indigo800 : AppTheme.brand800,
-      backgroundColor: isLpm ? AppTheme.indigo100 : AppTheme.brand100,
-      borderColor: Colors.transparent,
-    );
+    final trimmed = jenis.trim();
+    return switch (trimmed.toLowerCase()) {
+      'lpm' => const StatusBadge(
+          label: 'LPM',
+          color: AppTheme.indigo800,
+          backgroundColor: AppTheme.indigo100,
+          borderColor: Colors.transparent,
+        ),
+      'hmps' => const StatusBadge(
+          label: 'HMPS',
+          color: AppTheme.sky800,
+          backgroundColor: AppTheme.sky100,
+          borderColor: Colors.transparent,
+        ),
+      'eksekutif' => const StatusBadge(
+          label: 'Eksekutif',
+          color: AppTheme.amber800,
+          backgroundColor: AppTheme.amber100,
+          borderColor: Colors.transparent,
+        ),
+      'legislatif' => const StatusBadge(
+          label: 'Legislatif',
+          color: AppTheme.violet800,
+          backgroundColor: AppTheme.violet100,
+          borderColor: Colors.transparent,
+        ),
+      _ => StatusBadge(
+          label: trimmed.isEmpty ? 'UKM' : trimmed,
+          color: AppTheme.brand800,
+          backgroundColor: AppTheme.brand100,
+          borderColor: Colors.transparent,
+        ),
+    };
   }
 
   factory StatusBadge.role(String role, {bool onDark = false}) {
@@ -78,7 +118,7 @@ class StatusBadge extends StatelessWidget {
           onDark: onDark,
         ),
       'pengurus' => StatusBadge(
-          label: 'Pengurus UKM',
+          label: 'Pengurus Ormawa',
           color: onDark ? const Color(0xFFC7D2FE) : AppTheme.indigo800,
           backgroundColor: onDark
               ? Colors.white.withValues(alpha: 0.12)

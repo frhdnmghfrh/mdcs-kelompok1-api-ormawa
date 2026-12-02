@@ -23,6 +23,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1', 'filter' => '
     $routes->options('(:any)', static function () {});
     $routes->post('auth/login', 'Auth::login', ['filter' => 'throttle:10,login']);
     $routes->post('auth/register', 'Auth::register', ['filter' => 'throttle:10,register']);
+    $routes->post('auth/forgot-password', 'Auth::forgotPassword', ['filter' => 'throttle:5,forgot']);
 
     $routes->group('', ['filter' => 'auth'], function ($routes) {
         $routes->get('me', 'Auth::me');

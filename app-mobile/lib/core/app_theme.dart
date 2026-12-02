@@ -63,9 +63,14 @@ class AppTheme {
   static const Color danger = rose600;
 
   static const Color sky50 = Color(0xFFF0F9FF);
+  static const Color sky100 = Color(0xFFE0F2FE);
   static const Color sky200 = Color(0xFFBAE6FD);
   static const Color sky600 = Color(0xFF0284C7);
+  static const Color sky800 = Color(0xFF075985);
   static const Color sky900 = Color(0xFF0C4A6E);
+
+  static const Color violet100 = Color(0xFFEDE9FE);
+  static const Color violet800 = Color(0xFF5B21B6);
 
   static const Color warningBg = amber50;
   static const Color warningBorder = amber200;
