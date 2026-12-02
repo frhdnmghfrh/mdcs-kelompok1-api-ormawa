@@ -61,7 +61,7 @@
 <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
     <div class="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-2xs">
         <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold text-slate-500">Total UKM &amp; LPM</span>
+            <span class="text-xs font-semibold text-slate-500">Total Organisasi (Ormawa)</span>
             <div class="w-9 h-9 rounded-xl bg-brand-50 text-brand-700 flex items-center justify-center">
                 <i data-lucide="building-2" class="w-4 h-4"></i>
             </div>
@@ -70,8 +70,14 @@
             <span class="text-3xl font-extrabold text-slate-900 tracking-tight"><?= esc((string) $stats['total_organisasi']) ?></span>
             <span class="text-xs font-medium text-emerald-600"><?= esc((string) $stats['total_aktif']) ?> aktif</span>
         </div>
-        <div class="mt-2 text-xs text-slate-500">
-            <?= esc((string) $stats['total_ukm']) ?> UKM · <?= esc((string) $stats['total_lpm']) ?> LPM
+        <div class="mt-2 text-xs text-slate-500 truncate" title="<?= esc(implode(' · ', array_map(static fn ($k, $v) => "{$v} {$k}", array_keys($stats['by_jenis'] ?? []), $stats['by_jenis'] ?? []))) ?>">
+            <?php
+                $parts = [];
+                foreach (($stats['by_jenis'] ?? []) as $jName => $jCount) {
+                    $parts[] = "{$jCount} {$jName}";
+                }
+                echo esc($parts ? implode(' · ', $parts) : '0 organisasi');
+            ?>
         </div>
     </div>
 
@@ -222,11 +228,20 @@
                     </tr>
                 <?php else: ?>
                     <?php foreach ($ukmList as $row): ?>
-                        <?php $isMine = ! empty($managedUkmId) && (int) ($row['id_ukm'] ?? 0) === (int) $managedUkmId; ?>
+                        <?php
+                            $isMine = ! empty($managedUkmId) && (int) ($row['id_ukm'] ?? 0) === (int) $managedUkmId;
+                            $jenisBadge = match ((string) ($row['jenis'] ?? 'UKM')) {
+                                'LPM'        => 'bg-indigo-100 text-indigo-800',
+                                'HMPS'       => 'bg-sky-100 text-sky-800',
+                                'Eksekutif'  => 'bg-amber-100 text-amber-800',
+                                'Legislatif' => 'bg-violet-100 text-violet-800',
+                                default      => 'bg-brand-100 text-brand-800',
+                            };
+                        ?>
                         <tr class="hover:bg-slate-50/80 transition-colors">
                             <td class="py-3.5 px-5">
                                 <div class="flex items-center gap-2">
-                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold <?= ($row['jenis'] ?? '') === 'LPM' ? 'bg-indigo-100 text-indigo-800' : 'bg-brand-100 text-brand-800' ?>">
+                                    <span class="px-1.5 py-0.5 rounded text-[10px] font-bold <?= $jenisBadge ?>">
                                         <?= esc((string) ($row['jenis'] ?? 'UKM')) ?>
                                     </span>
                                     <a href="<?= site_url('ukm/' . $row['id_ukm']) ?>" class="font-semibold text-slate-900 hover:text-brand-700">

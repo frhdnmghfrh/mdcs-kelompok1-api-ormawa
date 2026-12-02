@@ -6,7 +6,7 @@ class DashboardController extends BaseController
 {
     public function index()
     {
-        // Ambil ringkasan seluruh UKM/LPM (dari view v_ringkasan_ukm lewat Web API)
+        // Ambil ringkasan seluruh Ormawa (UKM, LPM, HMPS, Eksekutif, Legislatif) dari view v_ringkasan_ukm
         $ukmRes = $this->api->get('/ukm', ['per_page' => 100, 'page' => 1]);
         if ($redirect = $this->handleUnauthorized($ukmRes)) {
             return $redirect;
@@ -23,8 +23,7 @@ class DashboardController extends BaseController
         // Hitung statistik ringkas
         $stats = [
             'total_organisasi' => count($ukmList),
-            'total_ukm'        => 0,
-            'total_lpm'        => 0,
+            'by_jenis'         => [],
             'total_aktif'      => 0,
             'total_nonaktif'   => 0,
             'total_anggota'    => 0,
@@ -37,11 +36,8 @@ class DashboardController extends BaseController
         $managedId  = $this->managedUkmId();
 
         foreach ($ukmList as $item) {
-            if (($item['jenis'] ?? '') === 'LPM') {
-                $stats['total_lpm']++;
-            } else {
-                $stats['total_ukm']++;
-            }
+            $jenis = (string) ($item['jenis'] ?? 'UKM');
+            $stats['by_jenis'][$jenis] = ($stats['by_jenis'][$jenis] ?? 0) + 1;
 
             if (($item['status'] ?? '') === 'aktif') {
                 $stats['total_aktif']++;

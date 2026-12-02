@@ -47,8 +47,9 @@
         <div class="lg:col-span-2">
             <select name="jenis" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30 focus:border-brand-600">
                 <option value="">Semua Jenis</option>
-                <option value="UKM" <?= ($filters['jenis'] ?? '') === 'UKM' ? 'selected' : '' ?>>UKM</option>
-                <option value="LPM" <?= ($filters['jenis'] ?? '') === 'LPM' ? 'selected' : '' ?>>LPM</option>
+                <?php foreach (['UKM', 'LPM', 'HMPS', 'Eksekutif', 'Legislatif'] as $jOpt): ?>
+                    <option value="<?= $jOpt ?>" <?= ($filters['jenis'] ?? '') === $jOpt ? 'selected' : '' ?>><?= $jOpt ?></option>
+                <?php endforeach; ?>
             </select>
         </div>
 
@@ -110,11 +111,20 @@
                     </tr>
                 <?php else: ?>
                     <?php foreach ($ukmList as $row): ?>
-                        <?php $isMine = ! empty($managedUkmId) && (int) ($row['id_ukm'] ?? 0) === (int) $managedUkmId; ?>
+                        <?php
+                            $isMine = ! empty($managedUkmId) && (int) ($row['id_ukm'] ?? 0) === (int) $managedUkmId;
+                            $jenisBadge = match ((string) ($row['jenis'] ?? 'UKM')) {
+                                'LPM'        => 'bg-indigo-100 text-indigo-800',
+                                'HMPS'       => 'bg-sky-100 text-sky-800',
+                                'Eksekutif'  => 'bg-amber-100 text-amber-800',
+                                'Legislatif' => 'bg-violet-100 text-violet-800',
+                                default      => 'bg-brand-100 text-brand-800',
+                            };
+                        ?>
                         <tr class="hover:bg-slate-50/80 transition-colors">
                             <td class="py-3.5 px-5">
                                 <div class="flex items-center gap-2.5">
-                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 <?= ($row['jenis'] ?? '') === 'LPM' ? 'bg-indigo-100 text-indigo-800' : 'bg-brand-100 text-brand-800' ?>">
+                                    <span class="px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 <?= $jenisBadge ?>">
                                         <?= esc((string) ($row['jenis'] ?? 'UKM')) ?>
                                     </span>
                                     <div>
@@ -257,8 +267,9 @@
                     <label class="block text-xs font-semibold text-slate-700 mb-1.5">Jenis <span class="text-rose-500">*</span></label>
                     <select name="jenis" required
                             class="w-full px-3.5 py-2.5 rounded-xl border <?= isset($validationErrors['jenis']) ? 'border-rose-400' : 'border-slate-300' ?> text-sm bg-white focus:outline-none focus:ring-2 focus:ring-brand-500/30">
-                        <option value="UKM" <?= ($oldInput['jenis'] ?? 'UKM') === 'UKM' ? 'selected' : '' ?>>UKM</option>
-                        <option value="LPM" <?= ($oldInput['jenis'] ?? '') === 'LPM' ? 'selected' : '' ?>>LPM</option>
+                        <?php foreach (['UKM', 'LPM', 'HMPS', 'Eksekutif', 'Legislatif'] as $jOpt): ?>
+                            <option value="<?= $jOpt ?>" <?= ($oldInput['jenis'] ?? 'UKM') === $jOpt ? 'selected' : '' ?>><?= $jOpt ?></option>
+                        <?php endforeach; ?>
                     </select>
                 </div>
             </div>
