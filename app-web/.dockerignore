@@ -1,0 +1,35 @@
+# Dependensi lokal (dipasang ulang lewat composer install di image Docker)
+vendor/
+
+# File environment & kredensial lokal
+.env
+.env.*
+!.env.example
+
+# Git & metadata VCS
+.git/
+.gitignore
+
+# File runtime/cache/log/session sementara
+writable/cache/*
+!writable/cache/index.html
+writable/logs/*
+!writable/logs/index.html
+writable/session/*
+!writable/session/index.html
+writable/uploads/*
+!writable/uploads/index.html
+writable/debugbar/*
+!writable/debugbar/index.html
+
+# Pengujian & file IDE/OS
+tests/
+phpunit.dist.xml
+phpunit.xml
+builds
+.vscode/
+.idea/
+*.zip
+*.log
+.DS_Store
+Thumbs.db

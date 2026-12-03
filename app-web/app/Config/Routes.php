@@ -4,6 +4,14 @@ use CodeIgniter\Router\RouteCollection;
 
 /** @var RouteCollection $routes */
 
+// Health check publik untuk Render
+$routes->get('health', static function () {
+    return service('response')->setStatusCode(200)->setJSON([
+        'status'  => 'ok',
+        'service' => 'ormawa-web-admin',
+    ]);
+});
+
 // Autentikasi & pengaturan URL Web API (untuk kemudahan demo lokal/LAN/Render)
 $routes->get('login', 'AuthController::loginForm');
 $routes->post('login', 'AuthController::login');
