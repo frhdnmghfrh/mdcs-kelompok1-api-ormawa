@@ -259,18 +259,29 @@
                     </p>
                 </div>
                 <?php if (! empty($canManage)): ?>
-                    <?php if (($ukm['status'] ?? '') === 'aktif'): ?>
-                        <button type="button" onclick="openModalById('createAnggotaModal')"
-                                class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold shadow-xs transition-colors shrink-0">
-                            <i data-lucide="user-plus" class="w-4 h-4"></i>
-                            Daftarkan Anggota (NIM)
-                        </button>
-                    <?php else: ?>
-                        <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-medium shrink-0">
-                            <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
-                            UKM Nonaktif — pendaftaran ditutup
-                        </span>
-                    <?php endif; ?>
+                    <div class="flex flex-wrap items-center gap-2 shrink-0">
+                        <form action="<?= site_url("ukm/{$idUkm}/anggota/sync") ?>" method="post" class="inline">
+                            <?= csrf_field() ?>
+                            <button type="submit"
+                                    title="Tarik ulang nama &amp; kelas terbaru dari API Kelompok Mahasiswa"
+                                    class="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors">
+                                <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+                                Sinkron API Mahasiswa
+                            </button>
+                        </form>
+                        <?php if (($ukm['status'] ?? '') === 'aktif'): ?>
+                            <button type="button" onclick="openModalById('createAnggotaModal')"
+                                    class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-brand-700 hover:bg-brand-800 text-white text-xs font-semibold shadow-xs transition-colors">
+                                <i data-lucide="user-plus" class="w-4 h-4"></i>
+                                Daftarkan Anggota (NIM)
+                            </button>
+                        <?php else: ?>
+                            <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-50 text-amber-800 border border-amber-200 text-xs font-medium">
+                                <i data-lucide="alert-circle" class="w-3.5 h-3.5"></i>
+                                UKM Nonaktif — pendaftaran ditutup
+                            </span>
+                        <?php endif; ?>
+                    </div>
                 <?php endif; ?>
             </div>
 

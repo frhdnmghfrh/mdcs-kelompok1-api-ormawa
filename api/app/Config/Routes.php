@@ -59,6 +59,7 @@ $routes->group('api/v1', ['namespace' => 'App\Controllers\Api\V1', 'filter' => '
         // Anggota
         $routes->get('ukm/(:num)/anggota', 'Anggota::index/$1');
         $routes->post('ukm/(:num)/anggota', 'Anggota::create/$1');
+        $routes->post('ukm/(:num)/anggota/sync', 'Anggota::sync/$1', ['filter' => 'role:admin,pengurus']);
         $routes->put('anggota/(:num)', 'Anggota::update/$1', ['filter' => 'role:admin,pengurus']);
         $routes->delete('anggota/(:num)', 'Anggota::leave/$1');
     });

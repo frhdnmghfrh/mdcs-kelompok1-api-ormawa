@@ -167,6 +167,30 @@ class AnggotaController extends BaseController
     }
 
     /**
+     * Sinkronisasi ulang nama & kelas seluruh anggota ber-NIM pada UKM dari API Mahasiswa
+     * lewat POST /api/v1/ukm/{id}/anggota/sync.
+     */
+    public function sync($idUkm = null): RedirectResponse
+    {
+        $idUkm = (int) $idUkm;
+        $res   = $this->api->post("/ukm/{$idUkm}/anggota/sync");
+        if ($redirect = $this->handleUnauthorized($res)) {
+            return $redirect;
+        }
+
+        if (! $res['ok']) {
+            return redirect()->to("/ukm/{$idUkm}?tab=anggota")->with('error', $res['message']);
+        }
+
+        $d = is_array($res['data']) ? $res['data'] : [];
+        if (($d['failed'] ?? 0) > 0 && ($d['updated'] ?? 0) === 0 && ($d['unchanged'] ?? 0) === 0) {
+            return redirect()->to("/ukm/{$idUkm}?tab=anggota")->with('warning', $res['message']);
+        }
+
+        return redirect()->to("/ukm/{$idUkm}?tab=anggota")->with('success', $res['message']);
+    }
+
+    /**
      * Mengeluarkan anggota dari UKM lewat DELETE /api/v1/anggota/{id}?version=N
      * (memanggil sp_keluar_ukm; riwayat tetap tersimpan dengan status keluar).
      */

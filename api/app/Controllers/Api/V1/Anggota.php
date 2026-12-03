@@ -155,10 +155,133 @@ class Anggota extends BaseApi
         $total = (clone $b)->countAllResults(false);
         $rows  = $b->orderBy('nama')->limit($per, ($page - 1) * $per)->get()->getResultArray();
 
+        $syncParam = strtolower(trim((string) ($this->request->getGet('sync') ?? '')));
+        if (in_array($syncParam, ['1', 'true', 'yes'], true) && $rows !== []) {
+            $syncResult = $this->syncRowsFromMahasiswaApi($rows);
+            $rows       = $syncResult['rows'];
+        }
+
         return $this->ok($rows, 'Daftar anggota Ormawa', 200, [
             'page' => $page, 'per_page' => $per,
             'total' => $total, 'total_pages' => (int) ceil($total / $per),
         ]);
+    }
+
+    // POST /api/v1/ukm/{id}/anggota/sync  (admin atau pengurus UKM terkait: sinkron ulang nama & kelas dari API Mahasiswa)
+    public function sync($idUkm = null)
+    {
+        $idUkm = (int) $idUkm;
+        if (! $this->canManageUkm($idUkm)) {
+            return $this->fail('Anda tidak berhak mengelola Ormawa ini', 403);
+        }
+
+        $db = $this->db('web');
+        if (! $db->table('ukm')->where('id_ukm', $idUkm)->countAllResults()) {
+            return $this->fail('Ormawa tidak ditemukan', 404);
+        }
+
+        $rows = $db->table('v_anggota_ukm')
+            ->where('id_ukm', $idUkm)
+            ->where('nim IS NOT NULL', null, false)
+            ->where("TRIM(nim) != ''", null, false)
+            ->get()->getResultArray();
+
+        if ($rows === []) {
+            return $this->ok([
+                'total_checked' => 0,
+                'updated'       => 0,
+                'unchanged'     => 0,
+                'failed'        => 0,
+            ], 'Belum ada anggota ber-NIM pada Ormawa ini untuk disinkronkan.');
+        }
+
+        $syncResult = $this->syncRowsFromMahasiswaApi($rows);
+
+        $summary = [
+            'total_checked' => $syncResult['total_checked'],
+            'updated'       => $syncResult['updated'],
+            'unchanged'     => $syncResult['unchanged'],
+            'failed'        => $syncResult['failed'],
+        ];
+
+        $msg = $syncResult['updated'] > 0
+            ? "Sinkronisasi API Mahasiswa selesai: {$syncResult['updated']} data mahasiswa diperbarui."
+            : ($syncResult['failed'] > 0 && $syncResult['unchanged'] === 0
+                ? 'Sinkronisasi gagal menghubungi API Mahasiswa. Coba beberapa saat lagi.'
+                : 'Sinkronisasi API Mahasiswa selesai: seluruh data sudah terbaru.');
+
+        return $this->ok($summary, $msg);
+    }
+
+    /**
+     * Sinkronisasi ulang nama & kelas pada mahasiswa_ref dari API Mahasiswa eksternal berdasarkan NIM.
+     *
+     * @param list<array<string,mixed>> $rows
+     *
+     * @return array{rows: list<array<string,mixed>>, total_checked: int, updated: int, unchanged: int, failed: int}
+     */
+    private function syncRowsFromMahasiswaApi(array $rows): array
+    {
+        $mhsService = $this->mahasiswaApiService();
+        $webDb      = $this->db('web');
+        $checked    = [];
+        $updated    = 0;
+        $unchanged  = 0;
+        $failed     = 0;
+
+        foreach ($rows as $idx => $row) {
+            $nim = isset($row['nim']) ? trim((string) $row['nim']) : '';
+            $idMhs = isset($row['id_mahasiswa']) ? (int) $row['id_mahasiswa'] : 0;
+            if ($nim === '' || $idMhs <= 0) {
+                continue;
+            }
+
+            if (! array_key_exists($nim, $checked)) {
+                try {
+                    $res = $mhsService->findByNim($nim);
+                    if (! empty($res['ok']) && ($res['source'] ?? '') === 'api' && is_array($res['data'] ?? null)) {
+                        $refData = $mhsService->toMahasiswaRefData($res['data'], true);
+                        $changed = trim((string) ($row['nama'] ?? '')) !== trim((string) ($refData['nama'] ?? ''))
+                            || trim((string) ($row['kelas'] ?? '')) !== trim((string) ($refData['kelas'] ?? ''));
+
+                        $webDb->table('mahasiswa_ref')
+                            ->where('id_mahasiswa', $idMhs)
+                            ->update([
+                                'nama'         => $refData['nama'],
+                                'kelas'        => $refData['kelas'],
+                                'last_sync_at' => $refData['last_sync_at'],
+                            ]);
+
+                        $checked[$nim] = $refData;
+                        if ($changed) {
+                            $updated++;
+                        } else {
+                            $unchanged++;
+                        }
+                    } else {
+                        $checked[$nim] = null;
+                        $failed++;
+                    }
+                } catch (\Throwable $e) {
+                    log_message('warning', 'Gagal sinkron NIM {nim}: {msg}', ['nim' => $nim, 'msg' => $e->getMessage()]);
+                    $checked[$nim] = null;
+                    $failed++;
+                }
+            }
+
+            if (is_array($checked[$nim] ?? null)) {
+                $rows[$idx]['nama']  = $checked[$nim]['nama'];
+                $rows[$idx]['kelas'] = $checked[$nim]['kelas'];
+            }
+        }
+
+        return [
+            'rows'          => $rows,
+            'total_checked' => count($checked),
+            'updated'       => $updated,
+            'unchanged'     => $unchanged,
+            'failed'        => $failed,
+        ];
     }
 
     // POST /api/v1/ukm/{id}/anggota  (admin, pengurus UKM terkait, atau mahasiswa daftar sendiri -> status awal 'pending')

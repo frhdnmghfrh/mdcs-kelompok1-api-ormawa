@@ -46,6 +46,7 @@ $routes->group('', ['filter' => 'webauth'], static function ($routes) {
 
     // Anggota & Pengurus per UKM
     $routes->post('ukm/(:num)/anggota', 'AnggotaController::store/$1');
+    $routes->post('ukm/(:num)/anggota/sync', 'AnggotaController::sync/$1');
     $routes->post('ukm/(:num)/anggota/(:num)/update', 'AnggotaController::update/$1/$2');
     $routes->post('ukm/(:num)/anggota/(:num)/leave', 'AnggotaController::leave/$1/$2');
 });
