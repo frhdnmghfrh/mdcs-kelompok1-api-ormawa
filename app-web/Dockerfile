@@ -1,4 +1,4 @@
-FROM php:8.2-apache
+FROM php:8.3-apache
 
 # Install dependensi sistem & ekstensi PHP yang dibutuhkan CI4 Web Admin + HTTPS outbound ke API Render
 RUN apt-get update && apt-get install -y --no-install-recommends \
